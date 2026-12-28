@@ -1,7 +1,7 @@
 // Each step has its own address, so Back, Forward, a reload and a link kept somewhere all work.
 //   #/<id>  #/<id>/large  #/<id>?words  #/search/<words>  #/saved  #/inbox
 const ID = /^[\w-]{11}(\.[0-9a-f]{8})?$/;
-export const START = { view: 'board', q: '', trail: [], one: null, saved: false, seed: 0 };
+export const START = { view: 'board', q: '', trail: [], one: null, saved: false, seed: 0, deep: 0 }; // deep: how many steps ago he opened the first of the trail
 
 export function address({ view, q, trail, one, saved }) {
   const w = encodeURIComponent, id = trail.at(-1), more = q ? `?${w(q)}` : '';

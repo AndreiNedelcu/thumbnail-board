@@ -52,8 +52,9 @@ export class App {
   /** A step more; `same` stays on the one he is on. */
   go(next, same) {
     const was = this.s.view; this.steps.go(next, same); if (was === 'inbox' && this.s.view !== 'inbox') inbox.leave();
-    this.draw(); if (!same) scrollTo(0, this.aim = 0); document.title = this.title;
+    this.draw(); if (!same) this.land(); document.title = this.title;
   }
+  land() { scrollTo(0, this.aim = 0); }
   /** A step he comes back to, where he left it. */
   show(y) {
     const had = this.focused, from = this.shown, on = this.s.trail.filter((id) => board.get1(id)); if (this.view === 'inbox' && this.s.view !== 'inbox') inbox.leave();
@@ -82,13 +83,13 @@ export class App {
   }
 
   // ---------- one thumbnail ----------
-  tile(id) {
+  tile(id, pool = this.pool) {
     if (!id) return h('div.t');
-    const x = this.get(id), t = board.test(id)?.letter, bin = !board.get1(id), key = `${x.h}${t || ''}${bin}`; let e = this.pool.get(id);
+    const x = this.get(id), t = board.test(id)?.letter, bin = !board.get1(id), key = `${x.h}${t || ''}${bin}`; let e = pool.get(id);
     if (!e || e.key !== key) {
       e = h('div.t', { 'data-id': id, draggable: !this.phone && 'true', style: `background:#${x.k || '1a1a1c'}` }, picture(x, this.phone ? 320 : this.cell * devicePixelRatio, { later: true }), h('button.open', { 'aria-label': x.t || x.c }), t && h('span.ab', {}, t), bin ? btn('undo', 'Restore', () => this.restore(id), '.keep.back') : this.keeper(id)); e.key = key;
-    } else { this.pool.delete(id); if (!bin) this.keep(e.querySelector('.keep')); }
-    this.pool.set(id, e); if (this.pool.size > 700) { const old = this.pool.entries().next().value; if (!old[1].isConnected) this.pool.delete(old[0]); }
+    } else { pool.delete(id); if (!bin) this.keep(e.querySelector('.keep')); }
+    pool.set(id, e); if (pool.size > 700) { const old = pool.entries().next().value; if (!old[1].isConnected) pool.delete(old[0]); }
     return e;
   }
   pressed(e) { const b = e.target.closest?.('.t[data-id] > .open'); if (b) { this.from = b.getBoundingClientRect(); this.pick(b.parentElement.dataset.id, b); } }
@@ -164,14 +165,15 @@ export class App {
   swatches() { return COLOURS.map(([name, hex]) => h('button.sw', { style: `background:#${hex}`, 'aria-label': name, title: name[0].toUpperCase() + name.slice(1), onclick: () => this.find(name) })); }
   recents(n) { const all = board.recent().slice(0, n); return all.length > 0 && h('div.rcs', {}, all.map((q) => h('button.rc', { onclick: () => this.find(q) }, /^#[0-9a-f]{6}$/i.test(q) ? h('i', { style: `background:${q}` }) : ico('clock'), q))); }
   ideas(n) { return (this.words || []).slice(0, n).map((x) => h('button', { onclick: () => this.find(x.w) }, picture({ ...x, t: '' }, 320, { high: true }), h('span', {}, x.w))); }
+  asks(q) { return { q, one: null, seed: 0, view: 'board' }; }
   typing(q) {
-    clearTimeout(this.later); this.later = setTimeout(() => { if (q.trim() === this.s.q.trim()) return; const same = this.typed; this.typed = true; this.go({ q, one: null, seed: 0, view: 'board' }, same); if (same) scrollTo(0, this.aim = 0); }, 140);
+    clearTimeout(this.later); this.later = setTimeout(() => { if (q.trim() === this.s.q.trim()) return; const same = this.typed; this.typed = true; this.go(this.asks(q), same); if (same) this.land(); }, 140);
   }
   /** He finished typing: the step stays if there is something to come back to. */
   settle(q, cancel) {
     clearTimeout(this.later); const was = this.typed; this.typed = false;
     if (cancel || (was && !q.trim())) { if (was) history.back(); return; }
-    if (q.trim() !== this.s.q.trim()) this.go({ q, one: null, seed: 0, view: 'board' }, was);
+    if (q.trim() !== this.s.q.trim()) this.go(this.asks(q), was);
     board.remember(this.s.q);
   }
 

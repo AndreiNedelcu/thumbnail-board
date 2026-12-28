@@ -24,14 +24,14 @@ export class Grid {
     const more = columns === this.columns && cells === this.cells && lead.length === this.lead.length && lead.every((e, i) => e === this.lead[i]) && this.ids.length > 0 && this.ids.length <= ids.length && this.ids.every((id, i) => id && id === ids[i]);
     more ? this.grow(ids) : this.build(ids, columns, lead, cells);
     if (y !== undefined && Math.abs(y - scrollY) > 1) scrollTo(0, y); this.now(); // going to where he is would stop him if he is on the move
-    for (const b of this.blocks) if (!b.seen) { b.seen = true; this.near.observe(b); this.far.observe(b); }
+    this.watch();
   }
   build(ids, columns, lead, cells) {
     this.near.disconnect(); this.far.disconnect(); for (const b of this.blocks) if (b.on) stop(b);
     const same = lead.length && lead === this.lead ? this.blocks[0] : null; // the one he picked is already in its place: only what is around it changes
-    Object.assign(this, { ids, columns, lead, cells, blocks: [] }); this.cut();
+    const n = this.inside ? Math.max(0, ids.indexOf(this.id)) : -1; Object.assign(this, { ids, columns, lead, cells, blocks: [], at: n - (n % columns) }); this.cut();
     if (same) { const now = this.blocks[0]; Object.assign(same, { from: now.from, to: now.to, on: false, seen: false }); same.style.cssText = now.style.cssText; while (same.children.length > lead.length) same.lastChild.remove(); this.blocks[0] = same; }
-    for (const b of [...this.el.children]) if (b !== same) b.remove(); this.el.append(...this.blocks.slice(same ? 1 : 0));
+    for (const b of [...this.el.children]) if (b !== same && b !== this.inside) b.remove(); this.el.append(...this.blocks.slice(same ? 1 : 0)); if (this.inside) { const next = this.blocks.find((b) => b.from === this.at); next ? next.before(this.inside) : this.el.append(this.inside); }
   }
   /** The same ones and more behind: what he sees, holds or is pressing stays where it is, and only what is new comes in. */
   grow(ids) {
@@ -49,13 +49,16 @@ export class Grid {
   }
   size(block) {
     const { ids, columns } = this, first = block === this.blocks[0], cells = first ? this.cells : 0;
-    block.to = Math.min(ids.length, block.from + Math.max(0, columns * ROWS - cells)); block.style.setProperty('--rows', Math.max(first && this.lead.length ? ROWS : 1, Math.ceil((cells + block.to - block.from) / columns)));
+    block.to = Math.min(ids.length, block.from + Math.max(0, columns * ROWS - cells)); if (this.at > block.from && this.at < block.to) block.to = this.at; block.style.setProperty('--rows', Math.max(first && this.lead.length ? ROWS : 1, Math.ceil((cells + block.to - block.from) / columns)));
   }
+  /** Opens the wall at the row of `id` and puts `el` there, or at the start when it is not on it. Without `el` it closes. */
+  part(id, el) { if (this.id === id && this.inside === el) return; this.inside?.remove(); this.id = id; this.inside = el; this.build(this.ids, this.columns, this.lead, this.cells); this.watch(); }
+  watch() { for (const b of this.blocks) if (!b.seen) { b.seen = true; this.near.observe(b); this.far.observe(b); } }
   /** Fills what is on the screen without waiting for the next frame. */
   now() {
-    const top = this.el.getBoundingClientRect().top; if (!this.blocks.length) return;
-    const step = this.blocks[1] ? this.blocks[1].offsetTop - this.blocks[0].offsetTop : 1, from = Math.max(0, Math.floor(-top / step) - 1), to = Math.floor((innerHeight - top) / step) + 1;
-    for (let i = from; i <= to && i < this.blocks.length; i++) this.fill(this.blocks[i]);
+    const all = this.blocks, box = (i) => all[i].getBoundingClientRect(); if (!all.length || !this.el.checkVisibility()) return;
+    let a = 0, b = all.length; while (a < b) { const m = (a + b) >> 1; if (box(m).bottom < 0) a = m + 1; else b = m; }
+    for (let i = Math.max(0, a - 1); i < all.length; i++) { this.fill(all[i]); if (box(i).top > innerHeight) break; }
     this.flow();
   }
   fill(block) {
@@ -81,7 +84,7 @@ export class Grid {
   place(id) {
     const n = this.ids.indexOf(id), block = this.blocks.find((b) => n >= b.from && n < b.to); if (n < 0 || !block) return null;
     const row = Math.floor((n - block.from + (block === this.blocks[0] ? this.cells : 0)) / this.columns), rows = +block.style.getPropertyValue('--rows');
-    return { block, y: this.el.offsetTop + block.offsetTop + (block.offsetHeight / rows) * row, height: block.offsetHeight / rows };
+    return { block, y: scrollY + block.getBoundingClientRect().top + (block.offsetHeight / rows) * row, height: block.offsetHeight / rows };
   }
   /** The first one he sees, to leave it in its place when the list changes over it. */
   get anchor() { const tile = [...this.el.querySelectorAll('.t[data-id]')].find((t) => t.getBoundingClientRect().bottom > 0); return tile && { id: tile.dataset.id, off: tile.getBoundingClientRect().top }; }
