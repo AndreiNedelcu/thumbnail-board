@@ -23,7 +23,7 @@ export class App {
     addEventListener('scroll', rest, { passive: true });
     for (const kind of ['pointerover', 'focusin', 'pointerdown']) root.addEventListener(kind, (e) => this.guess(e), { passive: true });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (Date.now() - this.at > 20000) this.refresh(); } else if (this.s.view === 'inbox') inbox.leave(); });
-    this.start();
+    board.tell(() => { this.renew(); this.sharp(); }); this.start();
   }
   get s() { return this.steps.s; }
   get phone() { return small.matches; }
@@ -197,8 +197,9 @@ export class App {
     this.decide(yes, no, yes.length ? `Kept ${yes.length}, dropped ${no.length}` : `Dropped ${no.length}`); this.focusables()[0]?.focus({ preventScroll: true });
   }
   decide(yes, no, text) {
-    const undo = inbox.decide(yes, no, { ms: UNDO, sent: (kept) => { if (kept.length) this.refresh(); else if (inbox.queue().length < SCREENFUL) this.inboxNow(); }, failed: (error) => { this.draw(); this.say(error.status === 401 ? 'Not sent' : 'No connection'); } });
-    this.draw(); this.say(text, () => { if (undo()) this.draw(); });
+    const off = board.add(yes.map((id) => inbox.get(id))); // on the board at once
+    const undo = inbox.decide(yes, no, { ms: UNDO, sent: (kept) => { board.added(kept); if (kept.length) this.refresh(); else if (inbox.queue().length < SCREENFUL) this.inboxNow(); }, failed: (error) => { off(); this.draw(); this.say(error.status === 401 ? 'Not sent' : 'No connection'); } });
+    this.draw(); this.say(text, () => { if (undo()) { off(); this.draw(); } });
   }
   single(id) { const x = this.get(id), c = h('div.cand', { style: `background:#${x.k || '1a1a1c'}` }, large(x), this.views(id)); this.drag(c, id); return c; }
   two() { return [h('button.b', { onclick: () => this.throw(-1) }, ico('x'), 'Drop'), h('button.b.go', { onclick: () => this.throw(1) }, ico('check'), 'Keep')]; }

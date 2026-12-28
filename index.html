@@ -8,15 +8,10 @@
 <link rel="preconnect" href="https://zdodflwtphnzvfkuarmn.supabase.co" crossorigin>
 <link rel="preconnect" href="https://zdodflwtphnzvfkuarmn.supabase.co">
 <script>
-// The board is on its way before the code of the page is here; with none kept in this browser, its first ones go ahead of it.
+// What the page draws first is on its way before its code is here, and from the CDN: no visit waits for the database (web/board.js).
 // web/api.js takes the address from here.
 window.TB2 = { host: /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '' : 'https://zdodflwtphnzvfkuarmn.supabase.co' };
-(() => {
-  const ask = (top, priority) => fetch(TB2.host + '/functions/v1/board-v2/board' + top, { priority }).catch(() => null);
-  let kept; try { kept = localStorage.getItem('tb2-board'); } catch { /* it keeps nothing */ }
-  if (!kept) TB2.top = ask('?top=60', 'high');
-  TB2.board = ask('', kept ? 'auto' : 'low');
-})();
+TB2.now = fetch(TB2.host + '/storage/v1/object/public/search/now.bin', { cache: 'no-cache', priority: 'high' }).catch(() => null);
 </script>
 <link rel="icon" href="web/logo/icon-32.png" sizes="32x32">
 <link rel="icon" href="web/logo/icon-16.png" sizes="16x16">
