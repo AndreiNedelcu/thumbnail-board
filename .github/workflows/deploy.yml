@@ -30,6 +30,7 @@ jobs:
           mkdir _site
           cp index.html inbox.html ideas.html tagger.html api-client.js board-utils.js app-config.js image-unavailable.svg favicon.png _site/
           cp data.json _site/
+          cp -R web _site/
           touch _site/.nojekyll
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
