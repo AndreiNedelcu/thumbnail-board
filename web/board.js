@@ -1,20 +1,23 @@
 // The board in memory: what there is, what is saved, what is like what. The page draws; nothing here touches the document.
 import { get, read, mine, local } from './api.js';
+import { params } from './steps.js';
 
 const CACHE = 'tb2-board', WORDS = 'tb2-suggest', ASKED = 'tb2-asked';
 let items = [], by = new Map(), tests = new Map(), version = null;
 export let edition = 0; // one more each time the list is another
 export let whole = false; // false while the first ones are here and the rest is coming
 const gone = new Set(); // deleted a moment ago: a list that was already on its way does not bring them back
-const chosen = new Map(); // id → { saved, until } the same, for what he saved or took out of his saved ones
+const chosen = new Map(); // `id field` → { id, field, value, until } the same, for what he saved and the stars he gave
 
 export const all = () => items;
 export const get1 = (id) => by.get(id);
 export const test = (id) => tests.get(id); // { letter, all } when its video has several thumbnails here
 export const isSaved = (id) => !!by.get(id)?.s;
+export const stars = (id) => by.get(id)?.r || 0;
+const set = (x, field, value) => { if (value) x[field] = value; else delete x[field]; };
 
 function take(list) {
-  edition++; items = list.filter((x) => !gone.has(x.id)); for (const x of items) { const his = chosen.get(x.id); if (his) if (his.saved) x.s = 1; else delete x.s; } by = new Map(items.map((x) => [x.id, x])); tests = new Map();
+  edition++; items = list.filter((x) => !gone.has(x.id)); by = new Map(items.map((x) => [x.id, x])); for (const { id, field, value } of chosen.values()) if (by.has(id)) set(by.get(id), field, value); tests = new Map();
   const videos = Map.groupBy ? Map.groupBy(items, (x) => x.v || x.id) : items.reduce((m, x) => m.set(x.v || x.id, [...(m.get(x.v || x.id) || []), x]), new Map());
   for (const group of videos.values()) {
     if (group.length < 2) continue;
@@ -46,15 +49,15 @@ async function ask(early) {
   const first = await sent, response = first?.ok ? first : await get('/board'), tag = response.headers.get('ETag');
   if (tag && tag === version) { response.body?.cancel(); return false; }
   const { items: list } = await response.json();
-  for (const [id, his] of chosen) if (his.until < since) chosen.delete(id); // this list already knows
+  for (const [key, his] of chosen) if (his.until < since) chosen.delete(key); // this list already knows
   take(list); version = tag; whole = true; keep(true); return true;
 }
 
 // ---- What the server knows of each one, asked once ----
 const asked = new Map();
-function once(path) {
+function once(path, ask = read) {
   if (!asked.has(path)) {
-    const answer = read(path); asked.set(path, answer);
+    const answer = ask(path); asked.set(path, answer);
     answer.then((value) => { answer.value = value; }, () => asked.delete(path));
     if (asked.size > 400) asked.delete(asked.keys().next().value);
   }
@@ -64,6 +67,15 @@ const path = { similar: (id) => `/similar?id=${id}`, item: (id) => `/item?id=${i
 export const item = (id) => once(path.item(id));
 export const similar = (id) => once(path.similar(id));
 export const search = (q, like) => once(path.search(q, like));
+/** With filters. What is taken out (`-arrow`) is what has it, less; the stars are here already. Null when there is nothing to ask. */
+export function pick(q, f) {
+  const yes = params({ ...f, stars: 0 }), no = [], f2 = new URLSearchParams(); if (q) f2.set('q', q);
+  for (const [k, v] of yes) if (v[0] === '-') no.push(`/search?${new URLSearchParams([[k, v.slice(1)]])}`); else f2.append(k, v);
+  const some = String(f2) && `/search?${f2}`; if (!some && !no.length) return null; if (!no.length) return once(some);
+  return once(`${some} less ${no}`, () => Promise.all([some ? once(some) : null, ...no.map((n) => once(n))]).then(([a, ...out]) => { const bad = new Set(out.flatMap((l) => l.ids)); return { ids: (a ? a.ids : items.map((x) => x.id)).filter((id) => !bad.has(id)) }; }));
+}
+/** What can be picked, and how many of what is left have it. */
+export function offers(q, f) { const p = new URLSearchParams([...params(f || {})].filter(([, v]) => v[0] !== '-')); if (q) p.set('q', q); return once(`/filters?${p}`); }
 export const known = (promise) => promise.value; // the answer when it is already here
 export function ahead(id) { similar(id).catch(() => {}); item(id).catch(() => {}); } // he is about to open it
 
@@ -76,15 +88,17 @@ export const recent = () => local.get(ASKED) || [];
 export function remember(q) { const w = q.trim(); if (w) local.set(ASKED, [w, ...recent().filter((r) => r.toLowerCase() !== w.toLowerCase())].slice(0, 6)); }
 
 // ---- What he does with one ----
-const saving = new Map();
-/** At once here; the server hears it in order, one call at a time for each thumbnail. */
-export function save(id, saved) {
-  const x = by.get(id); if (!x) return Promise.resolve();
-  const his = { saved, until: Infinity }; chosen.set(id, his); if (saved) x.s = 1; else delete x.s; keep();
-  const next = (saving.get(id) || Promise.resolve()).catch(() => {}).then(() => mine('/save', { id, saved }));
-  saving.set(id, next); next.then(() => { his.until = performance.now(); }, () => { if (chosen.get(id) === his) chosen.delete(id); });
-  return next.catch((error) => { if (saving.get(id) === next) { const now = by.get(id); if (now) { if (saved) delete now.s; else now.s = 1; } keep(); } throw error; });
+const saving = new Map(), sure = new Map(); // what is on its way, and what the server had before
+/** At once here; the server hears it in order, one call at a time for each thumbnail and thing. */
+function put(id, field, value, path, body) {
+  const x = by.get(id), key = `${id} ${field}`; if (!x) return Promise.resolve(); if (!sure.has(key)) sure.set(key, x[field]);
+  const his = { id, field, value, until: Infinity }; chosen.set(key, his); set(x, field, value); keep();
+  const next = (saving.get(key) || Promise.resolve()).catch(() => {}).then(() => mine(path, body)), last = () => saving.get(key) === next;
+  saving.set(key, next); next.then(() => { his.until = performance.now(); sure.set(key, value); if (last()) sure.delete(key); }, () => { if (chosen.get(key) === his) chosen.delete(key); });
+  return next.catch((error) => { if (last()) { const now = by.get(id); if (now) set(now, field, sure.get(key)); sure.delete(key); keep(); } throw error; });
 }
+export const save = (id, saved) => put(id, 's', saved ? 1 : 0, '/save', { id, saved });
+export const rate = (id, n) => put(id, 'r', n, '/rate', { id, stars: n }).finally(() => { for (const k of asked.keys()) if (k.startsWith('/filters')) asked.delete(k); }); // the counts are others
 export async function tag(id, tags) {
   const known = (await item(id)), before = known.tags; known.tags = tags;
   try { await mine('/tags', { id, tags }); } catch (error) { known.tags = before; throw error; }

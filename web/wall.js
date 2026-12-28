@@ -35,12 +35,12 @@ export class Wall extends App {
     this.cell = this.wall.clientWidth / n || innerWidth / n; this.root.style.setProperty('--n', n);
     this.wall.hidden = sorting; this.wall.inert = !!s.one; this.$('.sheet')?.remove(); this.$('.one')?.remove(); if (sorting) this.sheet(); else this.page = [];
     if (!sorting) {
-      const key = JSON.stringify([s.q.trim(), top, s.saved, s.seed, n, board.edition]), ids = this.list();
+      const key = JSON.stringify([s.q.trim(), top, s.saved, s.seed, n, board.edition, s.f]), ids = this.list();
       if (key === this.showing) { if (y !== undefined && Math.abs(y - scrollY) > 1) { scrollTo(0, y); this.grid.now(); } }
       else if (Array.isArray(ids)) { this.showing = key; this.fill(ids, y); }
       else {
         if (top && top !== this.shown) { this.showing = null; this.fill(Array(24).fill(null), 0); }
-        ids.then((l) => { if (turn === this.turn) { this.showing = key; this.fill(l, y); } }, (error) => { if (turn !== this.turn) return; if (error.status === 401) this.back(); else this.say('No connection', () => this.draw(), 'Retry'); });
+        ids.then((l) => { if (turn === this.turn || (this.dragging && turn > this.filled)) { this.filled = turn; this.showing = key; this.fill(l, y); } }, (error) => { if (turn !== this.turn) return; if (error.status === 401) this.back(); else this.say('No connection', () => this.draw(), 'Retry'); });
       }
     }
     this.shown = sorting ? null : top; if (s.one && board.get1(s.one)) this.one(s.one); this.paintBar();
@@ -50,7 +50,7 @@ export class Wall extends App {
     if (!top) this.lead = []; else if (this.leading !== top || !this.lead.length) this.lead = [this.big(top), this.card(top)]; this.leading = top;
     if (this.phone) { if (this.front.firstChild !== this.lead[0]) this.front.replaceChildren(...this.lead); } else this.front.replaceChildren();
     this.grid.show(ids, this.columns, this.phone ? [] : this.lead, this.phone || !top ? 0 : this.columns >= 6 ? 12 : 6, y);
-    if (!ids.length && !top) this.none(board.isBin(s.q) ? 'Nothing deleted' : s.q ? `No “${s.q.trim()}”` : s.saved ? 'Nothing saved' : 'Nothing here', 'All thumbnails', () => this.home());
+    if (!ids.length && !top) this.none(board.isBin(s.q) ? 'Nothing deleted' : s.q ? `No “${s.q.trim()}”` : s.saved ? 'Nothing saved' : 'Nothing here', s.f ? 'Clear' : 'All thumbnails', () => this.home());
     if (this.flying) { this.flying = false; this.fly(this.$('.t.big')); }
   }
   renew() { // the list changed under him: what he is looking at does not move
@@ -109,6 +109,7 @@ export class Wall extends App {
   }
 
   // ---------- the inbox ----------
+  get rims() { return [0, BAR]; } // what the bar covers of it, above and below
   sheet() {
     const q = inbox.queue(), box = h('main.sheet'); this.eye?.disconnect(); this.root.insertBefore(box, this.bar); this.page = []; this.sort.dataset.on = '';
     if (!q.length) { if (inbox.ready) box.append(this.empty('Inbox empty', 'All thumbnails', () => this.home())); return; }
@@ -117,8 +118,8 @@ export class Wall extends App {
       return box.append(this.single(q[0]), h('div.what', {}, h('h2', {}, x.t), h('p', {}, x.c)), h('div.next', {}, q.slice(1, 16).map((id) => h('div.t', { 'data-id': id }, picture(this.get(id), 320), h('button.open', { 'aria-label': this.get(id).t })))));
     }
     this.page = q.filter((id) => this.yes.has(id)); const waiting = new Map(); // half a second in front of him, and he has seen it
-    this.eye = new IntersectionObserver((all) => { for (const { target, isIntersecting } of all) { const id = target.dataset.id; clearTimeout(waiting.get(id)); if (isIntersecting) waiting.set(id, setTimeout(() => target.isConnected && this.saw(id), 500)); } }, { root: box, threshold: 0.6, rootMargin: `0px 0px -${BAR}px` });
-    this.arrived(); for (const t of box.children) { const r = t.getBoundingClientRect(); if (r.top + r.height * 0.6 > innerHeight - BAR) break; this.saw(t.dataset.id); } this.marks();
+    this.eye = new IntersectionObserver((all) => { for (const { target, isIntersecting } of all) { const id = target.dataset.id; clearTimeout(waiting.get(id)); if (isIntersecting) waiting.set(id, setTimeout(() => target.isConnected && this.saw(id), 500)); } }, { root: box, threshold: 0.6, rootMargin: `-${this.rims[0]}px 0px -${this.rims[1]}px` });
+    this.arrived(); for (const t of box.children) { const r = t.getBoundingClientRect(); if (r.top + r.height * 0.6 > innerHeight - this.rims[1]) break; this.saw(t.dataset.id); } this.marks();
   }
   /** What is in the inbox and not yet on the page goes behind. */
   arrived() {

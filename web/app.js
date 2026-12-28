@@ -67,16 +67,16 @@ export class App {
   find(q) { board.remember(q); this.go({ ...START, q }); }
   open(id) { this.go({ ...START, trail: [...this.s.trail.filter((t) => t !== id && board.get1(t)), id].slice(-12) }); }
   shuffle() { this.go({ ...START, seed: 1 + Math.floor(Math.random() * 1e9) }); }
-  get dirty() { const s = this.s; return !!(s.q || s.trail.length || s.one || s.saved || s.view !== 'board'); }
+  get dirty() { const s = this.s; return !!(s.q || s.f || s.trail.length || s.one || s.saved || s.view !== 'board'); }
   get top() { const id = this.s.trail.at(-1); return board.get1(id) ? id : null; }
   get title() { const s = this.s, x = this.get(s.one || s.trail.at(-1)); return [s.view === 'inbox' ? 'Inbox' : x ? x.t : s.q || (s.saved ? 'Saved' : ''), 'Thumbnail Board'].filter(Boolean).join(' · '); }
 
   /** What the page shows, best first: the ids, or a promise when the server has to say. */
   list() {
-    const { q, saved, seed } = this.s, top = this.top, words = q.trim(), here = (ids) => ids.filter((id) => id !== top && board.get1(id) && (!saved || top || board.isSaved(id)));
+    const { q, saved, seed, f } = this.s, top = this.top, words = q.trim(), here = (ids) => ids.filter((id) => id !== top && board.get1(id) && (!saved || top || board.isSaved(id)) && (!f?.stars || top || board.stars(id) >= f.stars));
     if (!top && board.isBin(words)) { const bin = board.deleted(), known = board.known(bin); return known ? known.ids.filter(board.binned) : bin.then(({ ids }) => ids); }
-    const answer = words ? board.search(words, top) : top ? board.similar(top) : null;
-    if (!board.whole && (answer || saved || seed)) { answer?.catch(() => {}); return board.complete().then(() => this.list()); } // for these, the first ones are not enough
+    const answer = f && !top ? board.pick(words, f) || (words ? board.search(words) : null) : words ? board.search(words, top) : top ? board.similar(top) : null;
+    if (!board.whole && (answer || saved || seed || f)) { answer?.catch(() => {}); return board.complete().then(() => this.list()); } // for these, the first ones are not enough
     if (!answer) return here(seed ? board.shuffled(seed) : board.all().map((x) => x.id));
     const known = board.known(answer);
     return known ? here(known.ids) : answer.then(({ ids }) => here(ids));
