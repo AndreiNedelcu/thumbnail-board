@@ -1,0 +1,265 @@
+// What the page does, whatever its layout: steps, search, saving, deleting, the inbox, the keyboard and the large picture.
+// The layout is a layer on top (web/wall.js) that says where things go: draw(), bar(), ask()… Another one can take its place.
+import * as board from './board.js';
+import * as inbox from './inbox.js';
+import { hold, owner, token, setToken } from './api.js';
+import { Steps, START } from './steps.js';
+import { h, ico, btn, colour, COLOURS, tagName, slug, facts } from './parts.js';
+import { picture, large, png, sharpen, start } from './pictures.js';
+
+const UNDO = 5000, SCREENFUL = 60;
+const still = matchMedia('(prefers-reduced-motion:reduce)'), small = matchMedia('(max-width:760px)');
+
+export class App {
+  constructor(root) {
+    this.root = root; this.yes = new Set(); this.pool = new Map(); owner.ask = () => this.signIn();
+    this.steps = new Steps((s, y) => this.show(y)); this.build();
+    addEventListener('keydown', (e) => { this.keys = true; if (!e.defaultPrevented && !this.$('dialog[open]') && this.key(e)) e.preventDefault(); });
+    addEventListener('pointerdown', () => { this.keys = false; }, true);
+    addEventListener('resize', () => { if (innerWidth !== this.width) { this.width = innerWidth; this.resized(); } }); this.width = innerWidth;
+    small.addEventListener('change', () => { this.pool.clear(); this.draw(); });
+    root.addEventListener('click', (e) => this.pressed(e));
+    for (const kind of ['pointerover', 'focusin', 'pointerdown']) root.addEventListener(kind, (e) => this.guess(e), { passive: true });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (Date.now() - this.at > 20000) this.refresh(); } else if (this.s.view === 'inbox') inbox.leave(); });
+    this.start();
+  }
+  get s() { return this.steps.s; }
+  get phone() { return small.matches; }
+  $(selector) { return this.root.querySelector(selector); }
+
+  // ---------- the start: what the last visit left, and what is new behind ----------
+  async start() {
+    if (board.remembered()) this.show(this.steps.y); else this.loading();
+    await this.refresh(true); board.suggest((words) => { this.words = words; });
+  }
+  async refresh(first) {
+    this.at = Date.now(); this.inboxNow();
+    try {
+      const empty = !board.all().length, changed = await board.load(empty && (() => this.show(this.steps.y)));
+      if (changed) empty ? this.show(Math.max(scrollY, this.steps.y)) : this.renew();
+    } catch { if (!board.all().length) this.root.classList.add('off'), this.none('No connection', 'Retry', () => { this.root.classList.remove('off'); this.loading(); this.refresh(true); }); else if (first) this.say('No connection'); }
+  }
+  async inboxNow() { try { if (await inbox.load()) this.s.view === 'inbox' && !this.page.length ? this.draw() : this.count(); } catch { /* the next time */ } }
+  async openInbox() { if (!token() && !(await this.signIn())) return; this.go({ ...START, view: 'inbox' }); this.inboxNow(); }
+  get(id) { return board.get1(id) || inbox.get(id); }
+
+  // ---------- where he is ----------
+  /** A step more; `same` stays on the one he is on. */
+  go(next, same) {
+    const was = this.s.view; this.steps.go(next, same); if (was === 'inbox' && this.s.view !== 'inbox') inbox.leave();
+    this.draw(); if (!same) scrollTo(0, 0); document.title = this.title;
+  }
+  /** A step he comes back to, where he left it. */
+  show(y) {
+    const from = this.shown, on = this.s.trail.filter((id) => board.get1(id)); if (this.view === 'inbox' && this.s.view !== 'inbox') inbox.leave();
+    if (board.whole && (on.length < this.s.trail.length || (this.s.one && !board.get1(this.s.one)))) this.steps.go({ trail: on, one: null }, true); // it is not on the board any more
+    this.$('.solo')?.remove(); this.shut?.(); this.draw(y); document.title = this.title;
+    if (this.keys && from && from !== this.shown && !this.s.one) this.$(`.t[data-id="${from}"] .open`)?.focus({ preventScroll: true });
+  }
+  back() { this.steps.first ? this.home() : history.back(); }
+  home() { if (this.dirty || this.s.seed) this.go({ ...START }); else { scrollTo(0, 0); this.draw(); } }
+  find(q) { board.remember(q); this.go({ ...START, q }); }
+  open(id) { this.go({ ...START, trail: [...this.s.trail.filter((t) => t !== id && board.get1(t)), id].slice(-12) }); }
+  shuffle() { this.go({ ...START, seed: 1 + Math.floor(Math.random() * 1e9) }); }
+  get dirty() { const s = this.s; return !!(s.q || s.trail.length || s.one || s.saved || s.view !== 'board'); }
+  get top() { const id = this.s.trail.at(-1); return board.get1(id) ? id : null; }
+  get title() { const s = this.s, x = this.get(s.one || s.trail.at(-1)); return [s.view === 'inbox' ? 'Inbox' : x ? x.t : s.q || (s.saved ? 'Saved' : ''), 'Thumbnail Board'].filter(Boolean).join(' · '); }
+
+  /** What the page shows, best first: the ids, or a promise when the server has to say. */
+  list() {
+    const { q, saved, seed } = this.s, top = this.top, words = q.trim(), here = (ids) => ids.filter((id) => id !== top && board.get1(id) && (!saved || top || board.isSaved(id)));
+    if (!words && !top) return here(seed ? board.shuffled(seed) : board.all().map((x) => x.id));
+    const answer = words ? board.search(words, top) : board.similar(top), known = board.known(answer);
+    return known ? here(known.ids) : answer.then(({ ids }) => here(ids));
+  }
+
+  // ---------- one thumbnail ----------
+  tile(id, { high, later } = {}) {
+    if (!id) return h('div.t');
+    const x = this.get(id), t = board.test(id)?.letter; let e = this.pool.get(id);
+    if (!e || e.hash !== x.h) {
+      e = h('div.t', { 'data-id': id, style: `background:#${x.k || '1a1a1c'}` }, picture(x, this.phone ? 320 : this.cell * devicePixelRatio, { high, later }), h('button.open', { 'aria-label': x.t || x.c }), t && h('span.ab', {}, t), this.keeper(id)); e.hash = x.h;
+    } else { this.pool.delete(id); e.classList.remove('yes'); this.keep(e.querySelector('.keep')); }
+    if (!later) start(e); this.pool.set(id, e); if (this.pool.size > 700) { const old = this.pool.entries().next().value; if (!old[1].isConnected) this.pool.delete(old[0]); }
+    return e;
+  }
+  pressed(e) { const b = e.target.closest?.('.t[data-id] > .open'); if (b) { this.from = b.getBoundingClientRect(); this.pick(b.parentElement.dataset.id, b); } }
+  /** He is about to open one: its answers are on their way before the click. */
+  guess(e) {
+    clearTimeout(this.soon); const id = e.target.closest?.('.t[data-id] > .open')?.parentElement.dataset.id; if (!id || !board.get1(id) || (e.type === 'pointerover' && e.pointerType !== 'mouse')) return;
+    if (e.type === 'pointerdown') board.ahead(id); else this.soon = setTimeout(() => board.ahead(id), 90);
+  }
+  /** On the phone, the sharp copies of what he has in front, once everything has arrived. */
+  sharp() {
+    clearTimeout(this.sharper); if (this.phone) this.sharper = setTimeout(() => {
+      const seen = [...this.root.querySelectorAll('.t[data-id] > img')].filter((i) => { const r = i.getBoundingClientRect(); return r.height && r.bottom > 0 && r.top < innerHeight; });
+      if (seen.every((i) => i.complete)) for (const i of seen) sharpen(i, this.get(i.parentElement.dataset.id) || {});
+    }, 260);
+  }
+  keep(b) { const on = board.isSaved(b.dataset.save); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  keeper(id, cls = '.keep') { const b = btn('save', 'Save', (e) => { e.stopPropagation(); this.toggle(id); }, cls); b.dataset.save = id; this.keep(b); return b; }
+  toggle(id) {
+    if (!board.get1(id)) return; const paint = () => { for (const b of this.root.querySelectorAll(`[data-save="${id}"]`)) this.keep(b); };
+    const sent = board.save(id, !board.isSaved(id)); paint(); sent.catch((error) => { paint(); if (error.status !== 401) this.say('Not saved'); });
+  }
+  async remove(id) {
+    if (!token() && !(await this.signIn())) return;
+    const undo = board.takeOut(id), at = { ...this.s }, was = scrollY, here = this.s.one === id || this.s.trail.at(-1) === id;
+    const held = hold('/delete', { ids: [id] }, { ms: UNDO, sent: () => board.taken(id), failed: (error) => { undo(); this.renew(); this.say(error.status === 401 ? 'Not deleted' : 'No connection'); } });
+    if (here) this.steps.first ? this.go({ ...START }, true) : history.back(); else this.renew();
+    this.say('Deleted', () => { if (!held.undo()) return; undo(); if (here) { this.go(at); scrollTo(0, was); } else this.renew(); });
+  }
+  async copy(id) {
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png(this.get(id)) })]); this.say('Copied'); } catch { this.say('Not copied'); }
+  }
+
+  // ---------- its record ----------
+  head(id) { const x = this.get(id); return h('div', {}, h('h2', {}, x.t), h('div.by', {}, h('button', { onclick: () => this.find(x.c) }, x.c), x.n && h('span', {}, `${x.n} views`))); }
+  acts(id, more) {
+    const x = this.get(id);
+    return h('div.acts', {}, this.keeper(id, ''), btn('copy', 'Copy image', () => this.copy(id)), h('a.ib', { href: `https://www.youtube.com/watch?v=${x.v || id}`, target: '_blank', rel: 'noopener', 'aria-label': 'Open on YouTube', title: 'Open on YouTube', html: ico('youtube').innerHTML }), more, h('span.end', {}, btn('trash', 'Delete', () => this.remove(id))));
+  }
+  palette(id, known) {
+    const parts = known?.palette?.filter(([, share]) => share > 0.025).slice(0, 6); if (!parts?.length) return h('div.pal', { style: `background:#${this.get(id).k || '1a1a1c'}` });
+    return h('div.pal', {}, parts.map(([hex, share]) => { const name = colour(hex); return h('button', { style: `background:#${hex};flex-grow:${share * 100}`, 'aria-label': name, title: name, onclick: () => this.find(name) }); }));
+  }
+  variants(id, open) { const all = board.test(id)?.all; return all && h('div.vars', {}, all.map((v) => h('button', { 'aria-label': `Thumbnail ${board.test(v).letter}`, 'aria-current': String(v === id), onclick: () => open(v) }, picture(this.get(v), 320)))); }
+  tags(id, known) {
+    const box = h('div.tags'), change = (tags) => { board.tag(id, tags).catch((error) => { if (error.status !== 401) this.say('Not saved'); }).finally(fill); fill(); };
+    const add = (e) => { e.stopPropagation(); const tag = slug(e.target.value); if (e.key === 'Escape') e.target.blur(); if (e.key !== 'Enter' || !tag) return; if (!known.tags.includes(tag)) change([...known.tags, tag]); else e.target.value = ''; box.querySelector('input').focus(); };
+    const fill = () => box.replaceChildren(...known.tags.map((t) => h('span.tag', {}, h('button', { onclick: () => this.find(tagName(t)) }, tagName(t)), h('button.del', { 'aria-label': `Remove ${tagName(t)}`, html: ico('x').innerHTML, onclick: () => change(known.tags.filter((o) => o !== t)) }))),
+      h('span.tag.add', {}, h('input', { placeholder: 'Add tag', 'aria-label': 'Add tag', enterkeyhint: 'done', autocapitalize: 'none', onkeydown: add })));
+    fill(); return box;
+  }
+  /** Everything about one. What is here at once, and the rest when the server says it. */
+  record(id, open, more) {
+    const box = h('section.rec'), fill = (known) => box.replaceChildren(...[this.head(id), this.acts(id, more), this.palette(id, known), this.variants(id, open), known && this.tags(id, known), known && facts(known.record, (q) => this.find(q))].flat().filter(Boolean));
+    this.know(id, fill); return box;
+  }
+  know(id, fill) { const asked = board.item(id), known = board.known(asked); fill(known); if (!known) asked.then(fill, () => {}); }
+
+  // ---------- alone, as large as it goes ----------
+  solo(id) {
+    const was = this.$('.solo'); if (!was) this.kept = document.activeElement;
+    const box = h('div.solo', { role: 'dialog', 'aria-label': this.get(id).t, tabindex: '-1', 'data-id': id, onclick: () => this.shut() }, large(this.get(id)));
+    was?.remove(); this.root.append(box); box.focus({ preventScroll: true });
+  }
+  shut() { const box = this.$('.solo'); if (!box) return; box.remove(); if (this.kept?.isConnected) this.kept.focus({ preventScroll: true }); this.kept = null; }
+  /** The one he picked goes to its place; everything else is at once where it ends. */
+  fly(e) {
+    const a = this.from; this.from = null; if (!e || !a || still.matches) return; const z = e.getBoundingClientRect();
+    e.animate([{ transformOrigin: '0 0', transform: `translate(${a.left - z.left}px,${a.top - z.top}px) scale(${a.width / z.width},${a.height / z.height})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+
+  // ---------- the search box ----------
+  swatches() { return COLOURS.map(([name, hex]) => h('button.sw', { style: `background:#${hex}`, 'aria-label': name, title: name[0].toUpperCase() + name.slice(1), onclick: () => this.find(name) })); }
+  recents(n) { const all = board.recent().slice(0, n); return all.length > 0 && h('div.rcs', {}, all.map((q) => h('button.rc', { onclick: () => this.find(q) }, ico('clock'), q))); }
+  ideas(n) { return (this.words || []).slice(0, n).map((x) => h('button', { onclick: () => this.find(x.w) }, picture({ ...x, t: '' }, 320, { high: true }), h('span', {}, x.w))); }
+  typing(q) {
+    clearTimeout(this.later); this.later = setTimeout(() => { if (q.trim() === this.s.q.trim()) return; const same = this.typed; this.typed = true; this.go({ q, one: null, seed: 0, view: 'board' }, same); if (same) scrollTo(0, 0); }, 140);
+  }
+  /** He finished typing: the step stays if there is something to come back to. */
+  settle(q, cancel) {
+    clearTimeout(this.later); const was = this.typed; this.typed = false;
+    if (cancel || (was && !q.trim())) { if (was) history.back(); return; }
+    if (q.trim() !== this.s.q.trim()) this.go({ q, one: null, seed: 0, view: 'board' }, was);
+    board.remember(this.s.q);
+  }
+
+  // ---------- the inbox: a screenful on the computer, one at a time on the phone ----------
+  page = [];
+  /** How many fit, so that the least is left empty. */
+  fit(W, H, [least, most], gap) {
+    let best = [0, 1, 1, Math.min(W, most)];
+    for (let n = 1; n < 10; n++) for (let r = 1; r < 10; r++) {
+      const w = Math.min(most, Math.floor((W - (n - 1) * gap) / n), Math.floor(((H - (r - 1) * gap) / r) * (16 / 9)));
+      if (w >= least && w * w * n * r > best[0]) best = [w * w * n * r, n, r, w];
+    }
+    return best.slice(1);
+  }
+  views(id) { const { n } = this.get(id); return n && h('span.n', { 'aria-label': `${n} views` }, n); }
+  choice(id, w) {
+    const x = this.get(id);
+    return h('div.t', { 'data-id': id, style: `background:#${x.k || '1a1a1c'}` }, picture(x, w * devicePixelRatio, { high: true }), h('button.open', { 'aria-label': `${x.t}, ${x.c}`, 'aria-pressed': 'false' }), h('span.ok', { html: ico('check').innerHTML }), this.views(id));
+  }
+  mark(id) { this.yes.has(id) ? this.yes.delete(id) : this.yes.add(id); this.marks(); }
+  marks() {
+    const box = this.$('.sheet'); for (const t of box.querySelectorAll('.t')) { const on = this.yes.has(t.dataset.id); t.classList.toggle('yes', on); t.querySelector('.open').setAttribute('aria-pressed', on); }
+    box.classList.toggle('some', this.page.some((id) => this.yes.has(id))); this.count();
+  }
+  get verdict() { const n = this.page.length, k = this.page.filter((id) => this.yes.has(id)).length; return k ? `Keep ${k}, drop ${n - k}` : `Drop ${n}`; }
+  commit() {
+    const yes = this.page.filter((id) => this.yes.has(id)), no = this.page.filter((id) => !this.yes.has(id)); if (!this.page.length) return;
+    this.decide(yes, no, yes.length ? `Kept ${yes.length}, dropped ${no.length}` : `Dropped ${no.length}`); this.focusables()[0]?.focus({ preventScroll: true });
+  }
+  decide(yes, no, text) {
+    const undo = inbox.decide(yes, no, { ms: UNDO, sent: (kept) => { if (kept.length) this.refresh(); else if (inbox.queue().length < SCREENFUL) this.inboxNow(); }, failed: (error) => { this.draw(); this.say(error.status === 401 ? 'Not sent' : 'No connection'); } });
+    this.draw(); this.say(text, () => { if (undo()) this.draw(); });
+  }
+  single(id) { const x = this.get(id), c = h('div.cand', { style: `background:#${x.k || '1a1a1c'}` }, large(x), this.views(id)); this.drag(c, id); return c; }
+  two() { return [h('button.b', { onclick: () => this.throw(-1) }, ico('x'), 'Drop'), h('button.b.go', { onclick: () => this.throw(1) }, ico('check'), 'Keep')]; }
+  throw(way) {
+    const card = this.$('.cand'), id = this.page[0]; if (!card || this.leaving) return; const done = () => { this.leaving = false; way > 0 ? this.decide([id], [], 'Kept') : this.decide([], [id], 'Dropped'); };
+    if (still.matches) return done(); this.leaving = true; card.style.setProperty(way > 0 ? '--yes' : '--no', 1);
+    card.animate([{}, { transform: `translateX(${way * 40}%) rotate(${way * 3}deg)`, opacity: 0 }], { duration: 140, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }).finished.then(done, done);
+  }
+  drag(card, id) {
+    let x0 = null, t0 = 0; const move = (d) => { card.style.transform = d ? `translateX(${d}px) rotate(${d / 40}deg)` : ''; card.style.setProperty('--yes', Math.max(0, Math.min(1, d / 90))); card.style.setProperty('--no', Math.max(0, Math.min(1, -d / 90))); };
+    card.addEventListener('pointerdown', (e) => { x0 = e.clientX; t0 = e.timeStamp; card.setPointerCapture(e.pointerId); });
+    card.addEventListener('pointermove', (e) => { if (x0 !== null) move(e.clientX - x0); });
+    const end = (e) => {
+      if (x0 === null) return; const d = e.clientX - x0, speed = d / (e.timeStamp - t0 || 1); x0 = null;
+      if (e.type === 'pointerup' && (Math.abs(d) > 90 || (Math.abs(speed) > 0.5 && Math.abs(d) > 24))) return this.throw(Math.sign(d));
+      move(0); if (e.type === 'pointerup' && Math.abs(d) < 4) this.solo(id);
+    };
+    card.addEventListener('pointerup', end); card.addEventListener('pointercancel', end);
+  }
+
+  // ---------- a word when something happened ----------
+  say(text, undo) {
+    this.$('.toast')?.remove(); clearTimeout(this.saying); const t = h('div.toast.glass', { role: 'status' }, text, undo && h('button.b', { onclick: () => { t.remove(); undo(); } }, 'Undo'));
+    this.root.append(t); this.saying = setTimeout(() => t.remove(), undo ? UNDO : 2500);
+  }
+  empty(text, label, fn) { return h('div.none', {}, text, h('button.b', { onclick: fn }, label)); }
+  signIn() {
+    this.signing ||= new Promise((done) => {
+      const input = h('input', { type: 'password', 'aria-label': 'Access token', autocomplete: 'off', spellcheck: 'false', 'data-1p-ignore': true, 'data-lpignore': 'true' }), box = h('dialog.token', { 'aria-label': 'Access token', onclose: () => { const v = input.value.trim(); box.remove(); this.signing = null; if (box.returnValue === 'ok' && v) setToken(v); done(box.returnValue === 'ok' && !!v); } },
+        h('form', { method: 'dialog' }, h('h2', {}, 'Access token'), input, h('div.row', {}, h('button.b', { type: 'button', onclick: () => box.close('') }, 'Cancel'), h('button.b.go', { type: 'submit', value: 'ok' }, 'Continue'))));
+      this.root.append(box); box.showModal(); input.focus();
+    });
+    return this.signing;
+  }
+
+  // ---------- the keyboard ----------
+  focusables() { return [...this.root.querySelectorAll('.t[data-id] > .open')].filter((b) => b.checkVisibility() && !b.closest('[inert]')); }
+  step(dx, dy) { // to the nearest thumbnail that way, whatever the layout
+    const all = this.focusables(), now = document.activeElement; if (!all.length) return;
+    const see = (b) => { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); };
+    if (!all.includes(now)) return see(all.find((b) => b.getBoundingClientRect().bottom > 40) || all[0]);
+    const middle = (b) => { const r = b.getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; }, [x, y] = middle(now); let best = null, low = Infinity;
+    for (const b of all) { if (b === now) continue; const [u, v] = middle(b), along = (u - x) * dx + (v - y) * dy, off = Math.abs((u - x) * dy) + Math.abs((v - y) * dx); if (along > 6 && along + off * 2.5 < low) { low = along + off * 2.5; best = b; } }
+    if (best) see(best);
+  }
+  now() { return document.activeElement?.closest?.('.t[data-id]')?.dataset.id || this.s.one || this.s.trail.at(-1); }
+  key(e) {
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, on = document.activeElement, id = this.now(), in1 = this.s.view === 'inbox', way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
+    if ((e.metaKey || e.ctrlKey) && k === 'k') { this.ask(); return true; }
+    if (e.metaKey || e.ctrlKey || e.altKey) return false;
+    if (this.$('.solo')) { if (k === 'Escape' || k === ' ' || k === 'Enter') { this.shut(); return true; } if (way?.[0]) { this.slide(way[0]); return true; } return false; }
+    if (on?.matches?.('input')) return this.typedKey(e);
+    if (k === 'z' || k === 'u') { this.$('.toast .b')?.click(); return true; }
+    if (in1 && this.phone && way?.[0]) { this.throw(way[0]); return true; }
+    if (in1 && !this.phone) { if (k === 'Enter' && (on.matches('.open') || !on.matches('button,a'))) { this.commit(); return true; } if ((k === ' ' || k === 'k') && on.matches('.open')) { this.mark(id); return true; } }
+    if (this.s.one && way?.[0]) { this.slide(way[0]); return true; }
+    if (way) { this.step(...way); return true; }
+    if (k === '/') { this.ask(); return true; }
+    if (k === 'Escape' || k === 'Backspace') { if (!this.dirty) return false; this.back(); return true; }
+    if (k === 'i') { this.openInbox(); return true; }
+    if (k === 's' && id) { this.toggle(id); return true; }
+    if (k === 'c' && id) { this.copy(id); return true; }
+    if (k === ' ' && id && !on?.matches?.('button:not(.open),a')) { this.solo(id); return true; }
+    return false;
+  }
+  /** What the layer has to say. */
+  draw() {} resized() {} loading() {} none() {} count() {} renew() {}
+}

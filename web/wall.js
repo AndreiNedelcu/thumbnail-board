@@ -1,0 +1,122 @@
+// The wall: the whole window is thumbnails and one bar floats at the bottom. A click builds the wall again around the one he
+// picks: it takes the corner, its record is one more tile, and the pictures of the way there stay in the search box.
+import { App } from './app.js';
+import { Grid } from './grid.js';
+import * as board from './board.js';
+import * as inbox from './inbox.js';
+import { START } from './steps.js';
+import { h, ico, btn } from './parts.js';
+import { picture, large, light } from './pictures.js';
+
+const GAP = 4, BAR = 92;
+const columns = (w) => (w <= 760 ? 2 : w < 900 ? 3 : w < 1360 ? 4 : w < 1800 ? 5 : w < 2300 ? 6 : 8);
+
+export class Wall extends App {
+  turn = 0;
+  build() {
+    this.grid = new Grid((id, how) => this.tile(id, how)); this.grid.still = () => this.sharp(); this.front = h('div.front'); this.wall = h('main.wall', {}, this.front, this.grid.el);
+    this.wall.addEventListener('load', () => this.sharp(), true);
+    this.input = h('input', { type: 'search', 'aria-label': 'Search', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'search', onfocus: () => this.ask(), oninput: () => { this.more.hidden = !!this.input.value; this.typing(this.input.value); } });
+    this.way = h('span.way'); this.more = h('div.more', { hidden: true }); this.n = h('span.count');
+    this.clear = btn('x', 'Clear', () => { if (this.asking) { this.input.value = ''; this.close(); } this.s.one ? this.leave() : this.home(); }); this.saved = btn('save', 'Saved', () => this.go({ ...START, saved: !this.s.saved }), '.side');
+    this.row = h('div.row', {}, h('button.home', { 'aria-label': 'Thumbnail Board', title: 'Thumbnail Board', onclick: () => this.home() }, h('img', { src: 'web/logo/icon.svg', alt: '', width: 24, height: 24 })),
+      h('label.find', {}, ico('search'), this.way, this.input), this.clear, btn('shuffle', 'Shuffle', () => this.shuffle(), '.side'), this.saved, h('button.in.side', { 'aria-label': 'Inbox', title: 'Inbox', onclick: () => this.openInbox() }, ico('inbox'), this.n));
+    this.sort = h('div.row.sorting'); this.bar = h('div.bar.glass', {}, this.more, this.row, this.sort); this.root.replaceChildren(this.wall, this.bar);
+    addEventListener('pointerdown', (e) => { if (this.asking && !this.bar.contains(e.target)) this.close(); });
+    const view = window.visualViewport, lift = () => { const up = this.asking && view.scale < 1.05 ? Math.max(0, innerHeight - view.height - view.offsetTop) : 0; this.bar.style.setProperty('--lift', `${up}px`); this.bar.style.setProperty('--high', `${view.height}px`); };
+    view?.addEventListener('resize', lift); view?.addEventListener('scroll', lift); this.lift = view ? lift : () => {}; // over the keyboard of the phone
+  }
+
+  // ---------- the wall ----------
+  get columns() { return columns(innerWidth); }
+  draw(y) {
+    const s = this.s, sorting = s.view === 'inbox', turn = ++this.turn, top = this.top, n = this.columns; this.view = s.view;
+    this.cell = this.wall.clientWidth / n || innerWidth / n; this.root.style.setProperty('--n', n);
+    this.wall.hidden = sorting; this.wall.inert = !!s.one; this.$('.sheet')?.remove(); this.$('.one')?.remove(); if (sorting) this.sheet(); else this.page = [];
+    if (!sorting) {
+      const key = JSON.stringify([s.q.trim(), top, s.saved, s.seed, n]), ids = this.list();
+      if (key === this.key && !this.stale) { if (y !== undefined) { scrollTo(0, y); this.grid.now(); } }
+      else if (Array.isArray(ids)) { this.key = key; this.fill(ids, y); }
+      else {
+        if (top && top !== this.shown) { this.key = null; this.fill(Array(24).fill(null), 0); }
+        ids.then((l) => { if (turn === this.turn) { this.key = key; this.fill(l, y); } }, () => { if (turn === this.turn) this.say('No connection'); });
+      }
+      this.stale = false;
+    }
+    this.shown = sorting ? null : top; if (s.one && board.get1(s.one)) this.one(s.one); this.paintBar();
+  }
+  fill(ids, y) {
+    const top = this.top, s = this.s; this.$('.none')?.remove();
+    if (!top) this.lead = []; else if (this.leading !== top || !this.lead.length) this.lead = [this.big(top), this.card(top)]; this.leading = top;
+    if (this.phone) { if (this.front.firstChild !== this.lead[0]) this.front.replaceChildren(...this.lead); } else this.front.replaceChildren();
+    this.grid.show(ids, this.columns, this.phone ? [] : this.lead, this.phone || !top ? 0 : this.columns >= 6 ? 12 : 6, y);
+    if (!ids.length && !top) this.none(s.q ? `No “${s.q.trim()}”` : s.saved ? 'Nothing saved' : 'Nothing here', 'All thumbnails', () => this.home());
+    if (this.flying) { this.flying = false; this.fly(this.$('.t.big')); }
+  }
+  renew() { // the list changed under him: what he is looking at does not move
+    if (this.s.view === 'inbox') return this.paintBar(); const a = scrollY > 40 ? this.grid.anchor : null; this.stale = true; this.draw(a ? undefined : scrollY);
+    const p = a && this.grid.place(a.id); if (p) { scrollTo(0, p.y - a.off); this.grid.now(); }
+  }
+  resized() { if (this.s.view === 'inbox') this.draw(); else if (this.columns !== this.grid.columns) { this.pool.clear(); this.renew(); } }
+  loading() { this.root.style.setProperty('--n', this.columns); this.$('.none')?.remove(); this.grid.show(Array(60).fill(null), this.columns); this.paintBar(); }
+  none(text, label, fn) { this.$('.none')?.remove(); if (!board.all().length) this.grid.show([], this.columns); this.wall.append(this.empty(text, label, fn)); }
+
+  // ---------- the one he picks ----------
+  pick(id) { if (this.s.view === 'inbox') return this.phone ? (inbox.put(id), this.draw()) : this.mark(id); this.flying = true; if (this.asking) this.close(); this.open(id); if (this.keys) this.$('.big .open')?.focus({ preventScroll: true }); }
+  big(id) { const x = this.get(id); return h('div.t.big', { style: `background:#${x.k || '1a1a1c'}` }, large(x), h('button.open', { 'aria-label': x.t || x.c, onclick: () => this.go({ one: id }) })); }
+  card(id) {
+    const box = h('section.card');
+    this.know(id, (known) => box.replaceChildren(...[this.head(id), h('p', {}, known?.record?.read?.en), this.variants(id, (v) => this.open(v)), this.palette(id, known), this.acts(id)].filter(Boolean))); return box;
+  }
+  one(id) {
+    let x0 = null; const same = this.top === id, view = h('div.view', { onpointerdown: (e) => { x0 = e.clientX; }, onpointerup: (e) => { const d = x0 === null ? 0 : e.clientX - x0; x0 = null; if (Math.abs(d) > 48) this.slide(d < 0 ? 1 : -1); else if (!this.phone) this.solo(id); } }, large(this.get(id)));
+    this.root.insertBefore(h('div.one', { role: 'dialog', 'aria-label': this.get(id).t }, view, h('aside.scroll', {}, this.record(id, (v) => this.go({ one: v }, true), !same && h('button.b', { onclick: () => this.open(id) }, 'Similar')))), this.bar);
+  }
+  leave() { this.steps.first ? this.go({ one: null, trail: this.top ? this.s.trail : [this.s.one] }, true) : history.back(); }
+  slide(way) {
+    const alone = this.$('.solo')?.dataset.id, ids = this.s.view === 'inbox' ? this.page : [this.top, ...this.grid.ids].filter(Boolean), next = ids[ids.indexOf(alone || this.s.one) + way]; if (!next) return;
+    if (this.s.one) this.go({ one: next }, true); if (alone) this.solo(next);
+  }
+
+  // ---------- the bar ----------
+  paintBar() {
+    const s = this.s, way = s.trail.filter((id) => board.get1(id)).slice(-5), busy = !!(s.q || s.trail.length || s.saved || s.one); this.bar.classList.toggle('busy', busy); this.clear.hidden = !busy; this.row.hidden = s.view === 'inbox'; this.sort.hidden = !this.row.hidden;
+    if (this.way.dataset.ids !== way.join()) {
+      this.way.dataset.ids = way.join();
+      this.way.replaceChildren(...way.map((id) => h('button', { 'aria-label': this.get(id).t, onclick: (e) => { e.preventDefault(); if (this.asking) this.close(); if (this.s.one || id !== this.top) this.go({ ...START, trail: this.s.trail.slice(0, this.s.trail.indexOf(id) + 1) }); else scrollTo({ top: 0, behavior: 'smooth' }); } }, picture(this.get(id), 320, { high: true }))));
+    }
+    this.input.placeholder = way.length ? 'Add words' : 'Search'; if (document.activeElement !== this.input) this.input.value = s.q; this.saved.classList.toggle('on', s.saved); this.saved.setAttribute('aria-pressed', s.saved); this.count();
+  }
+  count() {
+    const left = inbox.queue().length; this.n.textContent = left; this.n.hidden = !left; if (this.s.view !== 'inbox') return;
+    const go = this.sort.querySelector('.go'); if (go && !this.phone && this.sort.dataset.on) { go.textContent = this.verdict; this.sort.querySelector('.title span').textContent = left; return; }
+    this.sort.dataset.on = this.page.length && !this.phone ? 1 : ''; this.sort.replaceChildren(btn('left', 'Back', () => this.back()), h('h1.title', {}, 'Inbox', h('span', {}, left || '')), ...(this.page.length ? (this.phone ? this.two() : [h('button.b.go', { onclick: () => this.commit() }, this.verdict)]) : []));
+  }
+  ask() {
+    if (this.asking) return; if (this.s.view === 'inbox') this.home(); this.asking = true; const n = this.phone ? 6 : 8;
+    this.more.replaceChildren(...[this.recents(this.phone ? 2 : 3), h('div.sws', {}, this.swatches()), h('div.ideas', {}, this.ideas(n))].filter(Boolean)); this.more.hidden = !!this.input.value; this.bar.classList.add('open'); if (document.activeElement !== this.input) this.input.focus({ preventScroll: true }); this.input.select(); this.lift();
+  }
+  close(cancel) { if (!this.asking) return; this.asking = false; this.bar.classList.remove('open'); this.more.hidden = true; const q = this.input.value; this.input.blur(); this.lift(); this.settle(q, cancel); this.paintBar(); }
+  find(q) { if (this.asking) { this.asking = false; this.typed = false; clearTimeout(this.later); this.bar.classList.remove('open'); this.more.hidden = true; this.input.blur(); this.lift(); } super.find(q); }
+  typedKey(e) {
+    if (e.target !== this.input) return false;
+    if (e.key === 'Escape') { this.close(true); return true; }
+    if (e.key === 'Enter') { this.close(); return true; }
+    if (e.key === 'Backspace' && !this.input.value && this.s.trail.length) { this.close(); this.go({ ...START, trail: this.s.trail.slice(0, -1) }); return true; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { this.close(); this.step(0, 1); return true; }
+    return false;
+  }
+
+  // ---------- the inbox ----------
+  sheet() {
+    const q = inbox.queue(), box = h('main.sheet'); this.root.insertBefore(box, this.bar); this.page = q; this.sort.dataset.on = '';
+    if (!q.length) { if (inbox.ready) box.append(this.empty('Inbox empty', 'All thumbnails', () => this.home())); return; }
+    if (this.phone) {
+      const x = this.get(q[0]); this.page = q.slice(0, 1); inbox.see(this.page);
+      return box.append(this.single(q[0]), h('div.what', {}, h('h2', {}, x.t), h('p', {}, x.c)), h('div.next', {}, q.slice(1, 16).map((id) => h('div.t', { 'data-id': id }, picture(this.get(id), 320), h('button.open', { 'aria-label': this.get(id).t })))));
+    }
+    const [n, rows, w] = this.fit(innerWidth - 2 * GAP, innerHeight - BAR, [280, 420], GAP), size = n * rows; this.page = q.slice(0, size); inbox.see(this.page);
+    box.style.gridTemplateColumns = `repeat(${n},${w}px)`; box.append(...this.page.map((id) => this.choice(id, w))); this.marks();
+    q.slice(size, size * 2).forEach((id) => { new Image().src = light(this.get(id), w * devicePixelRatio > 340 ? 640 : 320); }); // the next screenful, ready
+  }
+}
