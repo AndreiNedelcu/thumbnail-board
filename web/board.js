@@ -12,7 +12,7 @@ function bring() {
 /** The list as the Mac left it, behind the first ones: on the first visit, the one of the server takes some seconds and a search needs all of them. */
 function lend(list) { if (whole) return; const here = new Set(items.map((x) => x.id)); take([...items, ...list.filter((x) => !here.has(x.id))]); whole = true; keep(); lent(); }
 
-const CACHE = 'tb2-board', WORDS = 'tb2-suggest', ASKED = 'tb2-asked';
+const CACHE = 'tb2-board', WORDS = 'tb2-suggest', OFFERS = 'tb2-offers', ASKED = 'tb2-asked';
 let items = [], by = new Map(), tests = new Map(), version = null;
 export let edition = 0; // one more each time the list is another
 export let whole = false; // false while the first ones are here and the rest is coming
@@ -98,7 +98,8 @@ export function pick(q, f, live) {
   return find('search', ask);
 }
 /** What can be picked, and how many of what is left have it. */
-export function offers(q, f) { const p = params(f || {}); if (q) p.set('q', q); return find('filters', p); }
+export function offers(q, f) { const p = params(f || {}); if (q) p.set('q', q); const all = find('filters', p); if (!String(p)) all.then((value) => local.set(OFFERS, value), () => {}); return all; }
+export const offered = () => local.get(OFFERS); // the whole list, from the last time: a panel opens with it and the counts follow
 export const known = (promise) => promise.value; // the answer when it is already here
 export function ahead(id) { similar(id).catch(() => {}); item(id).catch(() => {}); } // he is about to open it
 

@@ -9,7 +9,6 @@ import { h, ico, btn, facts, sideways } from './parts.js';
 import { large, begin } from './pictures.js';
 
 export const still = matchMedia('(prefers-reduced-motion:reduce)');
-const keepIt = (k, v) => { try { v === undefined ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* it keeps nothing */ } }, kept = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 
 export class Top extends Wall {
   build() {
@@ -23,19 +22,19 @@ export class Top extends Wall {
     this.mix = item('shuffle', 'Shuffle', () => this.shuffle()); this.saved = item('save', 'Saved', () => this.go({ ...START, saved: !this.s.saved }));
     this.menu = h('nav.menu', {}, this.mix, this.saved, item('inbox', 'Inbox', () => this.openInbox(), this.n));
     this.up = btn('up', 'Back to top', () => scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }), '.up'); this.away = btn('left', 'Back', () => this.back(), '.away');
-    this.sort = h('div.sorting.sortbar.glass'); this.root.classList.add('top'); this.root.dataset.ui = this.ui; this.crown = h('header.crown'); this.root.replaceChildren(this.crown, ...this.arrange(), this.wall, this.sort, this.choices()); this.pointing(); this.seat(); matchMedia('(max-width:760px)').addEventListener('change', () => { this.seat(); this.scrolled(); });
+    this.sort = h('div.sorting.sortbar.glass'); this.root.classList.add('top'); this.root.dataset.ui = this.ui; this.crown = h('header.crown'); this.root.replaceChildren(this.crown, ...this.arrange(), this.wall, this.sort); this.pointing(); this.seat(); matchMedia('(max-width:760px)').addEventListener('change', () => { this.seat(); this.scrolled(); });
     const view = window.visualViewport, high = () => this.root.style.setProperty('--high', `${view.height}px`); if (view) { high(); view.addEventListener('resize', high); }
     addEventListener('pointerdown', (e) => { if (this.asking && !this.seek.contains(e.target)) this.close(); });
     addEventListener('scroll', () => this.scrolled(), { passive: true }); this.lift = () => {};
   }
   /** On the phone the name has a line of its own, the filters another, and the arrow is where the thumb is. */
   seat() {
-    const phone = this.phone; if (phone) { this.crown.append(this.title1); this.filters.el.before(this.filters.tokens); this.root.append(this.up); } else { this.nook?.prepend(this.title1); (this.nook || this.bar.firstChild).append(this.up); this.seek.prepend(this.filters.tokens); } this.crown.hidden = !phone || !this.nook;
+    const phone = this.phone; this.root.append(this.up); if (phone) { this.crown.append(this.title1); if (this.ui === '1') this.bar.append(this.filters.el); this.filters.el.before(this.filters.tokens); } else { this.nook?.prepend(this.title1); this.seek.prepend(this.filters.tokens); if (this.ui === '1') this.bar.firstChild.append(this.filters.el); } this.crown.hidden = !phone || !this.nook;
   }
   /** How far the top has turned into the bar, from 0 to 1. Only the bar hears it: the wall is not drawn again for it. */
   scrolled() {
     const p = this.picked && this.alone ? 1 : Math.max(0, Math.min(1, scrollY / Math.max(1, this.fold))), q = p.toFixed(3); if (q !== this.p) { this.p = q; this.bar.style.setProperty('--p', q); }
-    this.root.classList.toggle('stuck', p === 1); this.root.classList.toggle('down', scrollY > (this.picked && this.alone ? 400 : this.dock + 60));
+    this.root.classList.toggle('over', scrollY > 2); this.root.classList.toggle('stuck', p === 1); this.root.classList.toggle('down', scrollY > (this.picked && this.alone ? 400 : this.dock + 60));
   }
   /** Where the page has to be for the wall to begin right under the bar. */
   get dock() { return Math.max(0, this.wall.offsetTop - this.bar.offsetHeight); }
@@ -104,10 +103,8 @@ export class Top extends Wall {
     const sent = board.rate(id, n); paint(); if (key) for (const b of this.root.querySelectorAll(`[data-rate="${id}"], .t[data-id="${id}"] > .rated`)) if (!still.matches) b.animate([{ transform: 'scale(1.25)' }, { transform: 'none' }], { duration: 180, easing: 'ease-out' });
     sent.catch((error) => { paint(); if (error.status !== 401) this.say('Not saved'); });
   }
-  /** One set of stars for the whole wall: it goes to the one under the pointer. */
+  /** Which one is under the pointer, for the numbers of the keyboard. Nothing is drawn on it. */
   pointing() {
-    const hand = this.rater('', '.over1'); hand.addEventListener('dblclick', (e) => e.stopPropagation());
-    this.root.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const t = e.target.closest?.('.t[data-id]'); if (!t || !board.get1(t.dataset.id) || t.closest('.sheet')) { if (!t) hand.remove(); return; } if (hand.parentNode !== t || hand.dataset.rate !== t.dataset.id) { this.rates(hand, t.dataset.id); t.append(hand); } });
     this.root.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) this.under = e.target.closest?.('.t[data-id]')?.dataset.id || null; }, { passive: true });
   }
   /** Which one the numbers are for: the one under the pointer if he has moved it there, the one with the focus, or the one that is open. */
@@ -152,11 +149,4 @@ export class Top extends Wall {
   get asked() { return this.s.saved ? 'Search saved' : 'Search'; }
   typedKey(e) { if (e.target !== this.input) return false; if (e.key === 'Backspace') return !this.input.value && this.filters.pop(); return super.typedKey(e); }
   offer() { this.more.replaceChildren(...[this.recents(3), h('div.sws', {}, this.swatches()), h('div.ideas', {}, this.ideas(8))].filter(Boolean)); }
-
-  // ---------- 1 · 2 · 3, until he chooses ----------
-  choices() {
-    if (kept('tb2-ui-chosen') === this.ui && !/[?&]ui=/.test(location.search)) return h('span', { hidden: true }); keepIt('tb2-ui-chosen');
-    const to = (n) => { this.steps.mark(); keepIt('tb2-ui', n); history.replaceState(history.state, '', `${location.pathname}?ui=${n}${location.hash}`); location.reload(); };
-    const box = h('nav.uis.glass', { 'aria-label': 'Version' }, ['1', '2', '3'].map((n) => h('button', { 'aria-current': String(n === this.ui), onclick: () => to(n) }, n)), btn('check', 'Choose', () => { keepIt('tb2-ui-chosen', this.ui); history.replaceState(history.state, '', location.pathname + location.hash); box.remove(); })); return box;
-  }
 }

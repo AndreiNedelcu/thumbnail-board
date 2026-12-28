@@ -1,5 +1,3 @@
-// Three layouts to choose from, on trial: ?ui=1, ?ui=2, ?ui=3, and the browser remembers. Without any, the wall of always.
-const asked = new URLSearchParams(location.search).get('ui'), local = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* it keeps nothing */ } } };
-if (/^[123]$/.test(asked)) { if (asked !== local.get('tb2-ui')) local.set('tb2-ui', asked); }
-const ui = /^[123]$/.test(asked) ? asked : local.get('tb2-ui'), { Wall } = await import(ui ? `./ui${ui}.js` : './wall.js');
+// The page he chose: the home and the similar ones of layout 1, with the capsule of 2 (web/ui1.js). ?ui=2 and ?ui=3 still open the other two.
+const asked = new URLSearchParams(location.search).get('ui'), { Wall } = await import(`./ui${/^[23]$/.test(asked) ? asked : 1}.js`);
 new Wall(document.getElementById('app'));

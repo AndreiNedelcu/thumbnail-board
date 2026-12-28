@@ -52,7 +52,7 @@ h1,h2,p,dl,dd,dt{margin:0;font:inherit}img{display:block;overflow:hidden;color:t
 .rcs{display:flex;gap:6px;overflow:hidden}.rc{display:flex;align-items:center;gap:6px;height:28px;padding:0 10px 0 8px;border-radius:999px;background:rgba(255,255,255,.1);color:var(--text-2);font-weight:500;white-space:nowrap}.rc:hover{background:rgba(255,255,255,.18);color:var(--text)}.rc:focus-visible{outline-offset:-2px}.rc .i{width:14px;height:14px;color:var(--text-3)}.rc i{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)}
 
 /* the inbox */
-.sheet .t{transition:box-shadow var(--quick)}.sheet .t.yes{z-index:1;box-shadow:0 0 0 var(--gap) var(--pick)}.sheet .t.yes>.open::after{box-shadow:inset 0 0 0 2px var(--pick)} /* round it, in the gap: the picture stays whole */
+.sheet .t.yes>.open::after{box-shadow:inset 0 0 0 5px var(--pick)} /* a frame inside its own picture: it touches neither the gap nor the one beside it */
 .cand{position:relative;width:100%;border-radius:6px;touch-action:pan-y;will-change:transform}.cand img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:inherit;pointer-events:none}.cand .n{left:12px;bottom:12px}
 .cand::before,.cand::after{position:absolute;z-index:3;top:16px;padding:4px 12px;border-radius:8px;font-size:15px;font-weight:600;line-height:24px}.cand::before{content:"Keep";left:16px;background:var(--accent);color:var(--on-accent);opacity:var(--yes,0)}.cand::after{content:"Drop";right:16px;background:var(--on-accent);color:var(--text);opacity:var(--no,0)}
 .what h2{font-weight:600;font-size:18px;line-height:24px;letter-spacing:-.02em;text-wrap:pretty}.what p{color:var(--text-3)}
