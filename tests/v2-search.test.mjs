@@ -197,13 +197,24 @@ test('filters: any of a kind, all the kinds, with words, colours, a picture and 
   assert.deepEqual(await set('q=skull&people=one'), [1, 2]); assert.deepEqual(await set('q=calavera%20skull&people=one&text=none'), []); assert.deepEqual(await set('q=skull%20-arrow&text=few'), [2, 4]);
   assert.deepEqual(await find('colour=00aa00'), [1, 2]); assert.deepEqual(await find('colour=00aa00&colour=FF0000'), [2]); assert.deepEqual(await find('colour=00aa00&text=none'), [1]); assert.deepEqual(await find('q=skull&colour=ff0000'), [3, 2]);
   assert.ok(!(await find('q=skull&like=' + f(1) + '&people=one')).includes(1)); assert.deepEqual(await set(`like=${f(1)}&people=several`), [3]);
-  await post({ id: f(3), stars: 3 }); await post({ id: f(4), stars: 5 }); assert.deepEqual(await find('stars=3'), [4, 3]); assert.deepEqual(await find('stars=4'), [4]); assert.deepEqual(await find('stars=1&people=several'), [3]);
-  for (const odd of ['colour=red', 'colour=12345', 'stars=6', 'stars=x', 'people=one&like=nope']) assert.equal((await call('/search?' + odd)).status, 400, odd);
+  await post({ id: f(3), stars: 3 }); await post({ id: f(4), stars: 5 }); assert.deepEqual(await find('stars=3'), [4, 3]); assert.deepEqual(await find('stars=4'), [4]); assert.deepEqual(await find('stars=1&people=several'), [3]); assert.deepEqual(await find('stars=0&people=one'), [6, 2, 1], '0, those without any');
+  for (const odd of ['colour=red', 'colour=12345', 'not_colour=red', 'stars=6', 'stars=x', 'all=nothing', 'people=one&like=nope']) assert.equal((await call('/search?' + odd)).status, 400, odd);
+
+  // Taken away: whatever has any of them, whatever else it has.
+  assert.deepEqual(await set('q=skull&not_tags=arrow'), [2, 3]); assert.deepEqual(await find('people=one&not_text=none&not_text=many'), [2]); assert.deepEqual(await find('people=one&not_people=one'), []);
+  assert.deepEqual(await find(`channels=${encodeURIComponent('Ono, Studio ')}&not_people=one`), [3]); assert.deepEqual(await set('q=skull&not_channels=Vox'), [1, 2, 3]); assert.deepEqual(await set('q=skull&not_colour=00aa00'), [3, 4]); assert.deepEqual(await find('q=skull&colour=ff0000&not_colour=00aa00'), [3]);
+  assert.ok(!(await answer('/search?not_tags=arrow')).ids.some((i) => [f(1), f(4)].includes(i))); assert.deepEqual((await answer('/search?not_tags=nothing')).ids, (await answer('/board')).items.map((i) => i.id), 'what nobody has takes nothing away');
+  // All of them, for the kinds that say so.
+  assert.deepEqual(await find('tags=arrow&tags=style-minimal&all=tags'), [4, 1]); assert.deepEqual(await find('tags=arrow&tags=good%20hook&all=tags'), []); assert.deepEqual(await find('tags=arrow&tags=good%20hook'), [6, 4, 1]);
+  assert.deepEqual(await find('tags=style-minimal&tags=good%20hook&all=tags&people=one'), [6]); assert.deepEqual(await find('people=one&all=tags'), [6, 2, 1], 'with no tags it says nothing');
 
   // What it says there are is what a click gives, whatever is already picked.
-  for (const base of ['', 'people=one&', 'q=skull&', 'colour=00aa00&', 'stars=3&', 'q=skull&people=one&text=none&', `like=${f(1)}&`]) {
+  for (const base of ['', 'people=one&', 'q=skull&', 'colour=00aa00&', 'stars=3&', 'stars=0&', 'q=skull&people=one&text=none&', `like=${f(1)}&`, 'not_tags=arrow&', 'q=skull&not_text=few&', 'not_channels=Vox&people=one&']) {
     const left = await answer('/filters?' + base); assert.deepEqual(Object.keys(left), ['tags', 'people', 'text', 'layout', 'style', 'channels', 'stars']);
     for (const [kind, options] of Object.entries(left)) for (const { k, n } of options) {
+      if (base.includes(`not_${kind}=${encodeURIComponent(k)}`)) { // how many would come back
+        const less = base.replace(`not_${kind}=${encodeURIComponent(k)}&`, ''); assert.equal((less ? (await answer('/search?' + less)).ids : (await answer('/board')).items).length - (await answer('/search?' + base)).ids.length, n, `${base} back ${k}`); continue;
+      }
       const rest = base.split('&').filter((x) => x && !x.startsWith(kind + '=')).join('&');
       if (n || !rest) assert.equal((await answer(`/search?${rest}&${kind}=${encodeURIComponent(k)}`)).ids.length, n, `${base} ${kind}=${k}`);
     }
@@ -212,8 +223,19 @@ test('filters: any of a kind, all the kinds, with words, colours, a picture and 
 test('the tags of the filters: his own first, then the words; the old ones are not offered, and still answer', async () => {
   const { tags, people, stars } = await answer('/filters');
   assert.deepEqual(tags[0], { k: 'good hook', w: 'Good hook', n: 1 }); assert.deepEqual(tags[1], { k: 'arrow', w: 'Arrow', n: 2 }); assert.ok(!tags.some(({ k }) => k === 'style-minimal'));
-  assert.deepEqual(people.map(({ k }) => k), Object.keys(OFFER.people)); assert.deepEqual(stars.map(({ k }) => k), [5, 4, 3, 2, 1]);
+  assert.deepEqual(people.map(({ k }) => k), Object.keys(OFFER.people)); assert.deepEqual(stars.map(({ k, n }) => [k, n]).slice(0, 2), [[5, 1], [3, 2]], 'that or more, only those that exist'); assert.equal(stars.at(-1).k, 0); assert.equal(stars.length, 3);
+  assert.deepEqual((await answer('/filters?people=none&stars=4')).stars.map(({ k, n }) => [k, n]), [[5, 1], [4, 1], [0, 1]]);
+  assert.deepEqual((await answer('/filters?tags=style-minimal&all=tags&people=one')).tags.map(({ k, n }) => [k, n]), [['good hook', 1], ['style-minimal', 3], ['arrow', 1]], 'how many stay with one more');
+  const gone = await answer('/filters?not_tags=arrow&not_channels=Nobody'); assert.equal(gone.tags.find(({ k }) => k === 'arrow').n, 2); assert.equal(gone.channels.at(-1).k, 'Nobody', 'what is taken away stays, to take it back');
   const { ids } = await answer('/search?tags=style-minimal'); assert.ok(ids.length > 5); assert.deepEqual((await answer('/filters?tags=style-minimal')).tags.find(({ k }) => k === 'style-minimal'), { k: 'style-minimal', w: 'Minimal', n: ids.length });
+});
+test('a tone gives every picture that shows it, and when they are few the 24 nearest', async () => {
+  const many = Array.from({ length: 60 }, (_, n) => ({ id: 'tone' + String(n).padStart(7, '0'), share: n < 30 ? 0.03 : 0.3, tone: n < 30 ? 'd400a0' : n < 40 ? 'd400a0' : '5a7a00' }));
+  await store.save(many.map(({ id }, n) => ({ id, title: 'Tone', channel: 'Tone', tags: [], imageHash: hash(100 + n), imageWidth: 1280, imageHeight: 720, thumbnailUrl: 'x' })));
+  await store.rpc('tb2_put_records', { rows: many.map(({ id, share, tone }, n) => ({ ...row(1, {}), id, hash: hash(100 + n), about: 'Tone\nTone', palette: [[tone, share], ['000000', 1 - share]] })) });
+  const share = Object.fromEntries(many.map((m) => [m.id, m.share])), of = async (tone) => (await answer('/search?colour=' + tone)).ids.map((i) => share[i]);
+  assert.deepEqual(await of('d400a0'), [...Array(10).fill(0.3), ...Array(14).fill(0.03)]); assert.deepEqual(await of('5a7a00'), Array(20).fill(0.3));
+  await store.delete(many.map(({ id }) => id));
 });
 test('the colours of the board travel whole', async () => {
   const { items } = await answer('/palettes'), of = Object.fromEntries(items); assert.equal(of.filter00002, '00aa001f4ff00001f4'); assert.equal(of.filter00001, '00aa003e8');

@@ -39,27 +39,31 @@ function item(url, name = 'id') {
 /** The database does not have that function yet: its migration comes after this. */
 const missing = (error) => error.code === '42883' || /PGRST202|42883/.test(error.message);
 
-/** What /search and /filters are asked for. `picked`: something more than words and a picture. */
+/** What /search and /filters are asked for: words, a picture, colours, stars, and for each kind its picks (`tags`), what is taken away (`not_tags`) and
+ *  whether they all have to be there (`all=tags`). `picked`: something more than words and a picture. */
 function asked(url) {
-  const all = (name) => [...new Set(url.searchParams.getAll(name).filter(Boolean))].slice(0, 20);
-  const p = { q: (url.searchParams.get('q') || '').trim().slice(0, 200), like: url.searchParams.has('like') ? item(url, 'like') : null, colours: all('colour').slice(0, 5).map((c) => c.replace(/^#/, '').toLowerCase()), stars: Number(url.searchParams.get('stars') || 0), picks: {} };
-  if (p.colours.some((c) => !/^[0-9a-f]{6}$/.test(c))) throw new Problem(400, 'A colour is rrggbb');
-  if (![0, 1, 2, 3, 4, 5].includes(p.stars)) throw new Problem(400, 'Stars go from 1 to 5');
-  for (const kind of [...Object.keys(OFFER), 'channels']) { const picks = all(kind); if (picks.length) p.picks[kind] = picks; }
-  return { p, picked: p.colours.length > 0 || p.stars > 0 || Object.keys(p.picks).length > 0 };
+  const all = (name) => [...new Set(url.searchParams.getAll(name).filter(Boolean))].slice(0, 20), kinds = [...Object.keys(OFFER), 'channels'], stars = url.searchParams.get('stars') || null;
+  const colours = (name, sign) => all(name).slice(0, 5).map((c) => { const hex = c.replace(/^#/, '').toLowerCase(); if (!/^[0-9a-f]{6}$/.test(hex)) throw new Problem(400, 'A colour is rrggbb'); return sign + hex; });
+  const each = (before) => Object.fromEntries(kinds.map((kind) => [kind, all(before + kind)]).filter(([, picks]) => picks.length));
+  const p = { q: (url.searchParams.get('q') || '').trim().slice(0, 200), like: url.searchParams.has('like') ? item(url, 'like') : null, colours: [...colours('colour', ''), ...colours('not_colour', '-')], stars: stars && Number(stars), picks: each(''), nots: each('not_'), all: all('all') };
+  if (stars && !/^[0-5]$/.test(stars)) throw new Problem(400, 'Stars go from 0 to 5');
+  if (p.all.some((kind) => !kinds.includes(kind))) throw new Problem(400, 'All of what?');
+  return { p, picked: p.colours.length > 0 || stars !== null || Object.keys(p.picks).length > 0 || Object.keys(p.nots).length > 0 };
 }
 
 async function filters({ store, url }) {
   const { p } = asked(url); let left;
-  try { left = await store.rpc('tb2_filters', { p }); } catch (error) { if (!missing(error)) throw error; left = { picks: {}, channels: [], stars: [0, 0, 0, 0, 0] }; }
-  const { picks, channels } = left, tags = picks.tags || {}, on = (kind, k) => p.picks[kind]?.includes(k);
-  const words = (kind) => Object.entries(OFFER[kind]).map(([k, w]) => ({ k, w, n: picks[kind]?.[k] || 0 }));
-  const own = Object.keys(tags).filter((k) => !(k in OFFER.tags) && (!OLD.has(k) || on('tags', k))).sort((a, b) => OLD.has(a) - OLD.has(b) || tags[b] - tags[a] || (a < b ? -1 : 1));
-  const shown = channels.filter(([k], n) => n < CHANNELS || on('channels', k)).map(([k, n]) => ({ k, w: k, n }));
+  try { left = await store.rpc('tb2_filters', { p }); } catch (error) { if (!missing(error)) throw error; left = { picks: {}, channels: [], stars: [0, 0, 0, 0, 0, 0] }; }
+  const touched = (kind) => [...(p.picks[kind] || []), ...(p.nots[kind] || [])]; // what he picked or took away is always there, to take it back
+  const tags = { ...Object.fromEntries(touched('tags').map((k) => [k, 0])), ...left.picks.tags }, channels = new Map(left.channels);
+  const words = (kind) => Object.entries(OFFER[kind]).map(([k, w]) => ({ k, w, n: left.picks[kind]?.[k] || 0 }));
+  const own = Object.keys(tags).filter((k) => !(k in OFFER.tags) && (!OLD.has(k) || touched('tags').includes(k))).sort((a, b) => OLD.has(a) - OLD.has(b) || tags[b] - tags[a] || (a < b ? -1 : 1));
+  const shown = [...new Set([...[...channels.keys()].slice(0, CHANNELS), ...touched('channels')])];
   return {
-    tags: [...own.map((k) => ({ k, w: (OLD.has(k) ? k.replace(/^[a-z]+-/, '') : k).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()), n: tags[k] })), ...words('tags').filter(({ k, n }) => n || on('tags', k))],
-    people: words('people'), text: words('text'), layout: words('layout'), style: words('style'), channels: shown,
-    stars: [5, 4, 3, 2, 1].map((k) => ({ k, n: left.stars[k - 1] })),
+    tags: [...own.map((k) => ({ k, w: (OLD.has(k) ? k.replace(/^[a-z]+-/, '') : k).replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()), n: tags[k] })), ...words('tags').filter(({ k }) => k in tags)],
+    people: words('people'), text: words('text'), layout: words('layout'), style: words('style'), channels: shown.map((k) => ({ k, w: k, n: channels.get(k) || 0 })),
+    // That or more, and 0 for those without any. Only the ones somebody has given: with nothing between 3 and 5, a 4 would say the same as a 5.
+    stars: [5, 4, 3, 2, 1, 0].filter((k) => left.stars[k] || p.stars === k).map((k) => ({ k, n: k ? left.stars.slice(k).reduce((a, b) => a + b, 0) : left.stars[0] })),
   };
 }
 

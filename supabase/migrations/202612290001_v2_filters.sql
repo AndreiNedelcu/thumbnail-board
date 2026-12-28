@@ -47,12 +47,13 @@ $$;
 -- it changes little by little from one to the next, so that dragging along a bar of colours does not jump.
 create function public.tb2_answers(q text, colours text[], alike text) returns table(id text, score real, place bigint)
 language plpgsql stable set search_path = public, extensions set jit = off as $$
-declare said jsonb := tb2_read(q) || (select coalesce(jsonb_agg(jsonb_build_object('tone', c, 'apart', true)), '[]') from unnest(colours) c); units jsonb; n integer; least_fit real := .62; target halfvec(256); wish halfvec(256); video text;
+declare said jsonb := tb2_read(q) || (select coalesce(jsonb_agg(case when left(c, 1) = '-' then jsonb_build_object('not_tone', substr(c, 2)) else jsonb_build_object('tone', c, 'apart', true) end), '[]') from unnest(colours) c); units jsonb; n integer; least_fit real := .62; only_tones boolean; target halfvec(256); wish halfvec(256); video text;
 begin
   if jsonb_array_length(said) = 0 then return; end if;
   select coalesce(jsonb_agg(u order by o), '[]') into units from jsonb_array_elements(said) with ordinality x(u, o) where not u ?| array['not', 'not_tone'];
   n := jsonb_array_length(units);
-  if n > 0 and not exists (select 1 from jsonb_array_elements(units) u where not u ? 'tone') then least_fit := .5; end if;    -- a tone alone answers with less of it
+  -- A tone alone: every picture with some 6% of it, where the eye finds it, and when they are few the 24 nearest.
+  only_tones := n > 0 and not exists (select 1 from jsonb_array_elements(units) u where not u ? 'tone'); if only_tones then least_fit := .5; end if;
   -- What it should look like: each thing, and twice each two that go together, when the Mac knows how that looks.
   select avg(i.look) into target from (
     select t as idea from jsonb_array_elements(units) u cross join lateral jsonb_array_elements_text(u->'ideas') t where not u ? 'must'
@@ -115,7 +116,9 @@ begin
   total as (
     select b.id, b.video_id, b.position, coalesce(w.w, 0) as w, coalesce(l.z, 0) as z, coalesce(w.w, 0) + .3 * least(1, greatest(0, (coalesce(l.z, 0) - .5) / 4)) as s
     from tb2_board b left join words w on w.item_id = b.id left join looks l on l.item_id = b.id where coalesce(w.channel, false) or b.id not in (select g.item_id from gone g)),
-  answers as (select t.id, t.video_id, t.position, t.s, t.s / max(t.s) over () as fit from total t where (t.w >= .3 or t.z >= 3.5) and t.s >= least_fit * (select max(m.s) from total m)),
+  answers as (select f.id, f.video_id, f.position, f.s, f.fit from (
+    select t.id, t.video_id, t.position, t.s, t.s / max(t.s) over () as fit, row_number() over (order by t.s desc, t.position desc) as place from total t where (t.w >= .3 or t.z >= 3.5) and t.s >= least_fit * (select max(m.s) from total m)) f
+    where not only_tones or f.place <= 24 or f.s >= .523),
   near as (select r.item_id, -(r.design <#> wish) as d from tb2_records r where wish is not null),
   designs as (select v.item_id, (v.d - avg(v.d) over ()) / nullif(stddev_pop(v.d) over (), 0) as z from near v),
   ordered as (
@@ -130,13 +133,14 @@ $$;
 
 -- ---- Filters -----------------------------------------------------------------------------------------------------
 -- What each picture can be picked by is in tb2_index as `=kind:pick` (pipeline/filters.py). Channels, tags and stars are read from the board itself.
--- p: { q, like, colours: [rrggbb], stars, picks: { people: [...], text: [...], layout: [...], style: [...], tags: [...], channels: [...] } }.
--- Any of the picks of a kind, and all the kinds.
+-- p: { q, like, colours: [rrggbb, -rrggbb], stars, picks: { people: [...], text: [...], layout: [...], style: [...], tags: [...], channels: [...] }, all: [kinds], nots: { as picks } }.
+-- Any of the picks of a kind, or every one of them for the kinds in `all`; all the kinds; and none of `nots`. stars: that or more, and 0 for those without any.
 
--- Everything that answers p without its picks, in order, with how many kinds of picks each one misses and which. Those that miss none are the answer.
+-- Everything that answers p without its filters, in order, with how many of them each one misses and which: 'people' none of its picks, 'tags all' one of them
+-- at least, '-tags:arrow' that it has what was taken away. Those that miss none are the answer.
 create function public.tb2_left(p jsonb) returns table(id text, place bigint, misses bigint, missing text) language plpgsql stable set search_path = public, extensions set jit = off as $$
 declare
-  q text := btrim(coalesce(p->>'q', '')); alike text := p->>'like'; least_stars integer := coalesce((p->>'stars')::integer, 0);
+  q text := btrim(coalesce(p->>'q', '')); alike text := p->>'like'; asked_stars integer := (p->>'stars')::integer;
   colours text[] := array(select jsonb_array_elements_text(coalesce(p->'colours', '[]'))); wish halfvec(256); video text; kind_of text;
 begin
   if q <> '' or cardinality(colours) > 0 then kind_of := 'answers'; elsif alike is not null then kind_of := 'alike'; else kind_of := 'board'; end if;
@@ -150,35 +154,41 @@ begin
       left join (select x.id, x.n from tb2_similar t cross join lateral unnest(t.ids) with ordinality x(id, n) where t.item_id = alike) u on u.id = b.id
       where kind_of = 'alike' and wish is not null and b.video_id <> video) s where s.place <= 200
     union all select b.id, row_number() over (order by b.position desc, b.created_at desc, b.id) from tb2_board b where kind_of = 'board'),
-  wanted as (select k.key as kind, v.pick from jsonb_each(coalesce(p->'picks', '{}')) k cross join lateral jsonb_array_elements_text(k.value) v(pick)),
-  need as (select distinct w.kind from wanted w union all select 'stars' where least_stars > 0),
+  wanted as (
+    select k.key as kind, v.pick, false as away, case when coalesce(p->'all', '[]') ? k.key then k.key || ' all' else k.key end as filter from jsonb_each(coalesce(p->'picks', '{}')) k cross join lateral jsonb_array_elements_text(k.value) v(pick)
+    union all select k.key, v.pick, true, '-' || k.key || ':' || v.pick from jsonb_each(coalesce(p->'nots', '{}')) k cross join lateral jsonb_array_elements_text(k.value) v(pick)),
   has as (
-    select w.kind, x.item_id from wanted w join tb2_index x on x.key = '=' || w.kind || ':' || w.pick
-    union select w.kind, b.id from wanted w join tb2_board b on w.kind = 'tags' and b.tags ? w.pick
-    union select w.kind, b.id from wanted w join tb2_board b on w.kind = 'channels' and b.channel = w.pick
-    union select 'stars', g.item_id from tb2_ratings g where least_stars > 0 and g.stars >= least_stars)
-  select b.id, b.place, count(n.kind) filter (where h.item_id is null), min(n.kind) filter (where h.item_id is null)
-  from base b left join need n on true left join has h on h.kind = n.kind and h.item_id = b.id group by 1, 2;
+    select w.filter, x.item_id, w.pick from wanted w join tb2_index x on x.key = '=' || w.kind || ':' || w.pick
+    union select w.filter, b.id, w.pick from wanted w join tb2_board b on w.kind = 'tags' and b.tags ? w.pick
+    union select w.filter, b.id, w.pick from wanted w join tb2_board b on w.kind = 'channels' and b.channel = w.pick),
+  -- How many of its picks a picture needs, from one to all of them; none, for what is taken away.
+  need as (select w.filter, w.away, case when w.filter like '% all' and not w.away then count(distinct w.pick) else 1 end as many from wanted w group by 1, 2),
+  found as (select h.filter, h.item_id, count(*) as many from has h group by 1, 2),
+  failed as (
+    select b.id, n.filter from base b cross join need n left join found f on f.filter = n.filter and f.item_id = b.id where (coalesce(f.many, 0) >= n.many) = n.away
+    union all select b.id, 'stars' from base b left join tb2_ratings g on g.item_id = b.id where asked_stars is not null and case when asked_stars = 0 then g.stars is not null else coalesce(g.stars, 0) < asked_stars end)
+  select b.id, b.place, count(f.filter), min(f.filter) from base b left join failed f on f.id = b.id group by 1, 2;
 end $$;
 
 create function public.tb2_find(p jsonb) returns jsonb language sql stable set search_path = public as $$
   select coalesce(jsonb_agg(l.id order by l.place), '[]') from tb2_left(p) l where l.misses = 0
 $$;
 
--- How many are left with each pick: { picks: { people: { one: 3 } … }, channels: [[name, 3]], stars: [with 1 or more, 2 or more, … 5] }.
--- Each kind is counted with the others applied and not itself: with "one person" picked, "several" says how many it would give.
+-- How many are left with each pick: { picks: { people: { one: 3 } … }, channels: [[name, 3]], stars: [without any, with 1, 2 … 5] }.
+-- Each kind is counted with the others applied and not its own picks: with "one person" picked, "several" says how many it would give. When all of its picks
+-- are asked for, how many would stay with one more. And what is taken away, how many would come back.
 create function public.tb2_filters(p jsonb) returns jsonb language sql stable set search_path = public set jit = off as $$
   with near as materialized (select l.id, l.missing from tb2_left(p) l where l.misses <= 1),
   picks as (
     select split_part(substr(x.key, 2), ':', 1) as kind, split_part(x.key, ':', 2) as pick, x.item_id as id from tb2_index x where x.key >= '=' and x.key < '>'
     union select 'tags', t, b.id from tb2_board b cross join lateral jsonb_array_elements_text(case when jsonb_typeof(b.tags) = 'array' then b.tags else '[]' end) t),
-  counted as (select k.kind, k.pick, count(*) as n from picks k join near l on l.id = k.id where l.missing is null or l.missing = k.kind group by 1, 2),
-  channels as (select b.channel, count(*) as n from near l join tb2_board b on b.id = l.id where b.channel <> '' and (l.missing is null or l.missing = 'channels') group by 1)
+  counted as (select k.kind, k.pick, count(*) as n from picks k join near l on l.id = k.id where l.missing is null or l.missing in (k.kind, '-' || k.kind || ':' || k.pick) group by 1, 2),
+  channels as (select b.channel, count(*) as n from near l join tb2_board b on b.id = l.id where b.channel <> '' and (l.missing is null or l.missing in ('channels', '-channels:' || b.channel)) group by 1)
   select jsonb_build_object(
     'picks', (select coalesce(jsonb_object_agg(g.kind, g.found), '{}') from (select c.kind, jsonb_object_agg(c.pick, c.n) as found from counted c group by 1) g),
     'channels', (select coalesce(jsonb_agg(jsonb_build_array(c.channel, c.n) order by c.n desc, lower(c.channel)), '[]') from channels c),
-    'stars', (select jsonb_agg(s.n order by s.least) from (
-      select e.least, (select count(*) from near l join tb2_ratings g on g.item_id = l.id where g.stars >= e.least and (l.missing is null or l.missing = 'stars')) as n from generate_series(1, 5) e(least)) s))
+    'stars', (select jsonb_agg(s.n order by s.stars) from (
+      select e.stars, (select count(*) from near l left join tb2_ratings g on g.item_id = l.id where coalesce(g.stars, 0) = e.stars and (l.missing is null or l.missing = 'stars')) as n from generate_series(0, 5) e(stars)) s))
 $$;
 
 -- The colours of the whole board, newest first, for the page to follow the bar of colours by itself: a question to the server takes too long while dragging.
