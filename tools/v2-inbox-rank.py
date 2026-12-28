@@ -4,7 +4,8 @@ It learns from everything on the board, from what he approved in the inbox and f
 candidate the chance that he keeps it. Nothing new to rank or to learn from: it ends at once, with the standard library only.
 
 Usage: v2-inbox-rank.py [--api URL] [--all] [--dry-run]
-The token comes from TB_AUTH_TOKEN, or from .local/access-token.txt. Vectors live in the pipeline's own store (TB_DATA).
+pipeline/tick.sh calls it after the pipeline. The token comes from TB_AUTH_TOKEN, or from .local/access-token.txt of this checkout.
+Vectors live in the pipeline's own store (TB_DATA).
 """
 import argparse, hashlib, json, os, re, sys, tempfile
 from collections import Counter
@@ -22,6 +23,7 @@ FOLDS = 5
 
 def api():
     if os.environ.get("TB_API_V2"): return os.environ["TB_API_V2"]
+    if os.environ.get("SUPABASE_URL"): return os.environ["SUPABASE_URL"].rstrip("/") + "/functions/v1/board-v2"     # given by pipeline/tick.sh
     base = re.search(r"https://[^'\"]+/functions/v1", (ROOT / "app-config.js").read_text())
     return base[0] + "/board-v2"
 
@@ -54,16 +56,20 @@ def complete(store, items):
     import vectors
     items = list({i["hash"]: i for i in items}.values())
     lack = {m: {i["hash"] for i in items} - {h for h, in store.rows(f"select hash from images where {m} is not null")} for m in MODELS}
-    todo = [i for i in items if any(i["hash"] in l for l in lack.values())]
+    later = store.waiting()                             # could not be downloaded a moment ago: each failure waits longer
+    todo = [i for i in items if any(i["hash"] in l for l in lack.values()) and i["hash"] not in later]
     if not todo: return
     with tempfile.TemporaryDirectory() as folder:
-        with ThreadPoolExecutor(8) as pool: files = {h: p for h, p in pool.map(lambda i: picture(i, folder), todo) if p}
+        with ThreadPoolExecutor(8) as pool: got = dict(pool.map(lambda i: picture(i, folder), todo))
+        files = {h: p for h, p in got.items() if p}
+        for h in got.keys() - files.keys(): store.fail(h, "dinov2", "the inbox could not get the picture")
         for m in MODELS:
             jobs = [(h, files[h]) for h in lack[m] if h in files]
             if not jobs: continue
             model = vectors.LOAD[m]()
             for h, v, error in vectors.run(model, jobs):
                 if v is not None: store.put(h, m, v)
+                else: store.fail(h, m, error)
             del model
     print(f"vectors: {len(files)} new pictures of {len(todo)}")
 
@@ -129,7 +135,7 @@ def main():
     store = Store(); complete(store, d["kept"] + d["no"] + d["open"])
     have = set.intersection(*({h for h, in store.rows(f"select hash from images where {m} is not null")} for m in MODELS))
     kept, no, open_ = ([i for i in d[x] if i["hash"] in have] for x in ("kept", "no", "open"))
-    if len(kept) < 300 or len(no) < 100: raise SystemExit(f"Not enough to learn from yet: {len(kept)} kept, {len(no)} refused with vectors")
+    if len(kept) < 300 or len(no) < 100: print(f"not enough to learn from yet: {len(kept)} kept, {len(no)} refused with vectors"); return    # the pipeline is still filling
     if not open_: print("nothing to rank"); return
     p, S, report = rank(store, kept, no, open_)
     near = {open_[n]["id"]: [open_[int(j)]["id"] for j in (S[n] >= SAME).nonzero()[0] if j != n][:50] for n in range(len(open_))}
