@@ -1,13 +1,14 @@
 """Similar = the same design, not the same topic. For every thumbnail, up to 60 others, best first and varied.
 
-Seven signals are compared one by one, each put on the same scale (how unusual a likeness is for this thumbnail), and added.
+Six signals are compared one by one, each put on the same scale (how unusual a likeness is for this thumbnail), and added.
+The weights come from marks by the owner and a blind judge, each thumbnail left out in turn; the record was tried too and added nothing.
 Then each pick must look like the query without repeating what is already in the list.
 """
 import numpy as np
 from scipy.ndimage import gaussian_filter
 from skimage.color import rgb2lab
 
-WEIGHTS = {"dinov2": .27, "csd": .20, "siglip2": .08, "design": .30, "text": .18, "palette": .12, "faces": .08}
+WEIGHTS = {"dinov2": .30, "faces": .20, "text": .19, "siglip2": .12, "palette": .11, "csd": .08}
 SIZE, VARIETY, PER_CHANNEL, SAME = 60, .28, 2, .90
 W, H = 16, 9
 
@@ -66,44 +67,11 @@ def face_map(faces):
     return unit(np.concatenate([unit(gaussian_filter(g, 1).ravel()), n]))
 
 
-def one(value, options, weight=1): return np.array([weight * (value == o) for o in options], float)
-
-
-SPOT = {"left": (0, .5), "right": (1, .5), "top": (.5, 0), "bottom": (.5, 1), "center": (.5, .5), "full": (.5, .5), "top_left": (0, 0), "top_right": (1, 0), "bottom_left": (0, 1), "bottom_right": (1, 1)}
-
-
-def spot(position):
-    x, y = SPOT[position]
-    return unit(np.array([np.exp(-((x - a) ** 2 + (y - b) ** 2) / .18) for a in (0, .5, 1) for b in (0, .5, 1)]))
-
-
-def grade(value): return near(value, [0, 1, 2, 3, 4], .8)
-
-
-def design(record):
-    """What the record says of the design, never of the topic. Each block is a unit vector: closeness is the average of theirs."""
-    if not record: return np.zeros(115)                           # no record, no opinion
-    s, r = record["seen"], record["read"]; l, d, b, p = s["layout"], s["dominant"], s["background"], s["people"]
-    main = p["main"][0] if p["main"] else None; first = s["text"][0] if s["text"] else None
-    blocks = [
-        unit(np.concatenate([grade(l["empty_space"]), grade(l["density"])])),
-        unit(np.concatenate([grade(l["symmetry"]), grade(l["depth"])])),
-        unit(np.array(list(s["importance"].values()), float)),
-        unit(np.concatenate([one(d["what"], ("text", "face", "person", "object", "graphic", "screen", "logo", "illustration", "scene")), spot(d["position"])])),
-        unit(np.array(list(r["style"].values()), float)),
-        unit(np.concatenate([one(b["type"], ("solid", "gradient", "real_place", "blurred", "pattern", "illustrated", "screen", "studio")), grade(b["brightness"])])),
-        unit(np.concatenate([one(min(p["count"], 4), range(5)), one(main and main["framing"], ("face", "head_shoulders", "waist_up", "full_body", "hands_only", "from_behind")), spot(main["position"]) if main else np.zeros(9)])),
-        unit(np.concatenate([near(sum(t["share"] for t in s["text"]), [0, 5, 10, 20, 35, 55], 7), grade(first["weight"]) if first else np.zeros(5), one(first and first["case"], ("upper", "lower", "mixed"), .7),
-                             one(first and first["backing"], ("none", "solid_box", "outline", "shadow", "highlight", "glow"), .7), spot(first["position"]) if first else np.zeros(9)])),
-    ]
-    return np.concatenate(blocks) / len(blocks) ** .5
-
-
 def signals(store, ready):
     hashes = [i["hash"] for i, _, _ in ready]
     X = {m: store.matrix(m, hashes) for m in ("csd", "dinov2", "siglip2")}
-    for name, make in (("text", lambda m, r: text_map(m["text"])), ("palette", lambda m, r: palette_vector(m["palette"])), ("faces", lambda m, r: face_map(m["faces"])), ("design", lambda m, r: design(r))):
-        X[name] = np.stack([make(m, r) for _, m, r in ready]).astype(np.float32)
+    for name, make in (("text", text_map), ("palette", palette_vector), ("faces", face_map)):
+        X[name] = np.stack([make(m[name]) for _, m, _ in ready]).astype(np.float32)
     return X
 
 

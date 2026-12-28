@@ -77,9 +77,8 @@ def send(store, tables, server=None, log=print):
 
 def tables(store, load, log=print):
     import index, similar
-    ready = store.ready()
-    records, ideas, words = index.build(store, ready, load, log)
-    lists = [{"item_id": i, "ids": ids} for i, ids in similar.lists(store, ready).items()]
+    records, ideas, words = index.build(store, store.ready(), load, log)
+    lists = [{"item_id": i, "ids": ids} for i, ids in similar.lists(store, store.ready(record=False)).items()]
     return {"tb2_ideas": ideas, "tb2_words": words, "tb2_records": records, "tb2_similar": lists}
 
 
