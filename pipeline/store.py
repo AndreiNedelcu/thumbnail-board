@@ -61,11 +61,12 @@ class Store:
         return {h for h, in self.rows("select hash from failed where next>?", time.time())}
 
     def ready(self):
-        """Items with everything done: (item, measure, record)."""
+        """Items with everything done: (item, measure, record). The record is None when Haiku has failed with it three times."""
         out = []
         for id, v, h, t, c, p, m, r in self.rows("""select i.id,i.video_id,i.hash,i.title,i.channel,i.position,g.measure,g.record from items i join images g on g.hash=i.hash
-                where g.measure is not null and g.record is not null and g.siglip2 is not null and g.csd is not null and g.dinov2 is not null order by i.position,i.id"""):
-            out.append(({"id": id, "video_id": v, "hash": h, "title": t, "channel": c, "position": p}, json.loads(m), json.loads(r)))
+                left join failed f on f.hash=i.hash and f.stage='record'
+                where g.measure is not null and (g.record is not null or f.tries>=3) and g.siglip2 is not null and g.csd is not null and g.dinov2 is not null order by i.position,i.id"""):
+            out.append(({"id": id, "video_id": v, "hash": h, "title": t, "channel": c, "position": p}, json.loads(m), json.loads(r) if r else None))
         return out
 
     def kept(self, name, make=None):

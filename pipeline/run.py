@@ -74,7 +74,7 @@ def words(store):
     import lexicon
     from words import Lexicon
     lex = Lexicon(store.rows("select word,idea from words"), store.rows("select idea,wider from wider"))
-    found = lexicon.unknown([r for _, _, r in store.ready()], lex)
+    found = lexicon.unknown([r for _, _, r in store.ready() if r], lex)
     if not found: return
     try:
         got = lexicon.learn(found, lex)

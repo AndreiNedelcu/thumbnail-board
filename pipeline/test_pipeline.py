@@ -44,6 +44,11 @@ class Words(unittest.TestCase):
     def test_a_learnt_word_without_group(self):
         lex = words.Lexicon([("tuba", "tuba")], [("tuba", "")]); self.assertEqual(lex.wider["tuba"], [])
 
+    def test_without_a_record(self):
+        k = words.evidence({"title": "Fast cars", "channel": "Vox"}, MEASURE, None, self.lex)
+        for key in ("red", '"run', '"vox', "car"): self.assertIn(key, k)
+        self.assertEqual(len(similar.design(None)), len(similar.design(record())))
+
     def test_colour_is_area(self):
         self.assertAlmostEqual(words.share_of("red", MEASURE["palette"]), .6, 1)
         self.assertEqual(words.share_of("blue", MEASURE["palette"]), 0)

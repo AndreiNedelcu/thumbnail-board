@@ -39,7 +39,7 @@ def text_looks(store, texts, load):
 def phrasebook(ready, lex):
     """How the records write each idea and each pair, in both languages: {idea: {language: Counter of phrases}}."""
     book = defaultdict(lambda: {"es": Counter(), "en": Counter()})
-    for _, _, r in ready:
+    for r in (r for _, _, r in ready if r):
         for lang, text in lexicon.said(r):
             w = fold(text).split()
             if len(w) > 6: continue
@@ -93,7 +93,7 @@ def offers(keys, ready, lex, size=40):
     strong = Counter(k for e in keys.values() for k, w in e.items() if w >= .7 and k[0] != '"')
     fits = lambda k: 10 <= strong[k] <= .3 * len(keys)
     things, names = Counter(), defaultdict(Counter)
-    for _, _, r in ready:
+    for r in (r for _, _, r in ready if r):
         for o in r["seen"]["objects"]:
             t = [x for x in lex.read(o["es"]) if x]
             if len(t) == 1 and o["weight"] >= 2:

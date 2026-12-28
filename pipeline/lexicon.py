@@ -15,6 +15,7 @@ IDEA = """You build the index of a picture search used in Spanish and English. E
 Answer one line for each: "number idea". The idea is the plainest English name of what the word means, lower case, singular, base form, one word when possible.
 - Words that mean the same thing get exactly the same idea, whatever the language, gender, number or word form: coche, coches, car, automobile -> car. corriendo, runs, running -> run. gafas, glasses, eyeglasses -> glasses. exploding, explosion -> explosion.
 - Different things keep different ideas: jacket is not shirt, truck is not car, lion is not cat.
+- The idea of a Spanish word is always in English: trofeo -> trophy. Only names stay as they are.
 - Names of people, brands, places and products: the name itself, lower case.
 - Words that say nothing about what a picture shows (articles, prepositions, auxiliary verbs, "suggesting", "typical", "various"): "number -".
 - When one of these ideas already means the same, use it exactly as written: {ideas}"""
@@ -64,8 +65,12 @@ def learn(found, lex, par=6):
     def one(b):
         got = ask([f"{w} [{best[w][1]}]" for w in b], system)
         return {b[n]: "" if a.strip("- ") == "" else fold(a) for n, a in got.items()}
+    english = {w for w, l in found if l == "en"} | lex.known
     with ThreadPoolExecutor(par) as pool:
         for got in pool.map(one, batches(todo, 120)): out.update(got); print(len(out), "/", len(todo), flush=True)
+        # Now and then a Spanish word comes back as it went (trofeo -> trofeo): asked again, among its own kind it gets translated.
+        same = [w for w, a in out.items() if a == w and best[w][1] == "es" and w not in english]
+        for got in pool.map(one, batches(same, 40)): out.update({w: a for w, a in got.items() if a})
     return out
 
 

@@ -41,6 +41,11 @@ SCHEMA = obj(
         es=S, en=S),
     search=obj(es=arr(S, 10), en=arr(S, 10)))
 
+# What stands in for a record when Haiku could not read a picture: it is still found by its words, its colours and its title.
+BLANK = {"seen": {"text": [], "dominant": {"what": "", "es": "", "en": "", "position": "center"}, "importance": {}, "people": {"count": 0, "main": []}, "objects": [],
+                  "layout": {"type": "", "density": 2, "empty_space": 1, "symmetry": 1, "depth": 1}, "background": {"type": "", "brightness": 2, "es": "", "en": ""}, "marks": []},
+         "read": {"style": {}, "mood": {}, "hook": "none", "es": "", "en": ""}, "search": {"es": [], "en": []}}
+
 PROMPT = """You fill in a fixed record for one YouTube thumbnail, used by a designer to find visual references.
 
 seen = only what is visible. Do not guess the video topic there.

@@ -12,6 +12,8 @@ from pathlib import Path
 
 import numpy as np
 
+from record import BLANK
+
 HERE = Path(__file__).resolve().parent
 COLOURS = ("red", "orange", "yellow", "green", "blue", "purple", "pink", "brown", "black", "white", "gray")
 PEOPLE = ("man", "woman", "child", "person")
@@ -101,7 +103,7 @@ MARK = {"arrow": "arrow", "circle": "circle", "underline": "underline", "highlig
 
 
 def evidence(item, measure, record, lex):
-    out = {}; seen, read, find = record["seen"], record["read"], record["search"]
+    out = {}; known = record is not None; record = record or BLANK; seen, read, find = record["seen"], record["read"], record["search"]
 
     def add(key, w):
         if w >= .1 and w > out.get(key, 0): out[key] = round(min(1, w), 2)
@@ -152,7 +154,7 @@ def evidence(item, measure, record, lex):
                 for h in who | {"face"}: add(pair(h, side), .9 * w)
         for h in who: add(h, w)
     count = max(people["count"], len(measure["faces"]))
-    if count == 0: add(pair("none", "person"), 1); add(pair("face", "none"), 1)
+    if count == 0 and known: add(pair("none", "person"), 1); add(pair("face", "none"), 1)
     for number, yes in (("two", count == 2), ("three", count == 3), ("crowd", count >= 6)):
         if yes: add(number, .8); add(pair(number, "person"), 1); add(pair("face", number), .8)
 
@@ -212,16 +214,16 @@ def evidence(item, measure, record, lex):
     if L["type"] == "grid": add("grid", 1)
     if L["type"] == "lineup": add("line", .8)
     if L["empty_space"] >= 3: add(pair("big", "space"), .8)
-    g = {k: GRADE[v] for k, v in read["style"].items()}
+    g = {**dict.fromkeys(("photo", "photo_montage", "illustration", "render_3d", "handdrawn", "interface", "minimal", "collage", "meme", "cinematic"), 0), **{k: GRADE[v] for k, v in read["style"].items()}}
     add("illustration", max(g["illustration"], .5 * g["handdrawn"])); add("hand drawn", g["handdrawn"]); add("drawing", max(g["handdrawn"], .75 * g["illustration"])); add("cartoon", .5 * g["illustration"])
     add("3d", g["render_3d"]); add("interface", g["interface"]); add("montage", .9 * g["photo_montage"]); add("photo", .8 * g["photo"]); add("collage", max(g["collage"], .9 * (L["type"] == "collage"))); add("meme", g["meme"]); add("cinematic", g["cinematic"])
     if g["interface"] >= .5 and (back["type"] == "screen" or seen["dominant"]["what"] == "screen"): add("screenshot", g["interface"])
     # Minimal is what the eye finds, not a topic: hardly anything in it, a lot of air and few words.
-    calm = .45 * GRADE[read["style"]["minimal"]] + .2 * ramp(L["empty_space"], 0, 3) + .2 * ramp(-L["density"], -3, -1) + .15 * ramp(-len(seen["objects"]) - len(seen["text"]), -7, -2)
-    add("minimal", calm * (1 if L["density"] <= 1 else .7) if calm >= .45 else 0)
+    calm = .45 * g["minimal"] + .2 * ramp(L["empty_space"], 0, 3) + .2 * ramp(-L["density"], -3, -1) + .15 * ramp(-len(seen["objects"]) - len(seen["text"]), -7, -2)
+    add("minimal", calm if calm >= .6 and L["density"] <= 2 else 0)
 
     # What it means
-    for k, t in (("drama", "drama"), ("humor", "humor"), ("curiosity", "curiosity"), ("danger", "danger"), ("joy", "joy"), ("calm", "calm")): add(t, .85 * GRADE[read["mood"][k]])
+    for k, t in (("drama", "drama"), ("humor", "humor"), ("curiosity", "curiosity"), ("danger", "danger"), ("joy", "joy"), ("calm", "calm")): add(t, .85 * GRADE[read["mood"].get(k, 0)])
     hook = {"question": ("question", .9), "number": ("number", .8), "before_after": ("before and after", 1), "comparison": ("comparison", 1), "secret": ("secret", .8), "warning": ("warning", .8)}.get(read["hook"])
     if hook: add(*hook)
     if hook and hook[0] == "before and after": add("comparison", .85)

@@ -6,7 +6,7 @@ create table public.tb2_records (
   item_id text primary key,
   hash text not null,                         -- the picture this was worked out from
   about text not null default '',             -- the title and channel it was indexed with
-  record jsonb not null,                      -- pipeline/record.py: what is seen, what is interpreted
+  record jsonb,                               -- pipeline/record.py: what is seen, what is interpreted. Null when it could not be read
   palette jsonb not null default '[]',        -- [[rrggbb, share]], most of the area first
   look extensions.halfvec(256) not null,      -- what it looks like, in the same space as tb2_ideas.look
   updated_at timestamptz not null default now()
@@ -63,7 +63,7 @@ create function public.tb2_put_records(rows jsonb) returns integer language plpg
 declare n integer;
 begin
   insert into tb2_records(item_id, hash, about, record, palette, look)
-    select r->>'id', r->>'hash', r->>'about', r->'record', r->'palette', (r->>'look')::halfvec(256) from jsonb_array_elements(rows) r
+    select r->>'id', r->>'hash', r->>'about', nullif(r->'record', 'null'), r->'palette', (r->>'look')::halfvec(256) from jsonb_array_elements(rows) r
     on conflict (item_id) do update set hash = excluded.hash, about = excluded.about, record = excluded.record, palette = excluded.palette, look = excluded.look, updated_at = now();
   get diagnostics n = row_count;
   delete from tb2_index where item_id in (select r->>'id' from jsonb_array_elements(rows) r);
@@ -76,7 +76,7 @@ end $$;
 create function public.tb2_todo() returns jsonb language sql stable set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'hash', b.hash) order by b.position desc), '[]')
   from tb2_board b left join tb2_records r on r.item_id = b.id
-  where b.hash is not null and (r.item_id is null or r.hash <> b.hash or r.about <> tb2_about(b.title, b.channel))
+  where b.hash is not null and (r.record is null or r.hash <> b.hash or r.about <> tb2_about(b.title, b.channel))
 $$;
 
 -- ---- Read by the site --------------------------------------------------------------------------------------------
@@ -147,7 +147,7 @@ end $$;
 -- One search, best first. Every thing asked for has to be there; two things that go together (red arrow) are worth more together than apart.
 -- What it looks like only orders what already answers, and lets in what the words missed when it is very clear.
 create function public.tb2_search(q text, max_results integer default 200) returns table(id text, score real)
-language plpgsql stable set search_path = public, extensions as $$
+language plpgsql stable set search_path = public, extensions set jit = off as $$
 declare units jsonb := tb2_read(q); n integer := jsonb_array_length(units); target halfvec(256);
 begin
   if n = 0 then return; end if;
@@ -171,7 +171,7 @@ begin
   bound as (select j.n, j.item_id, max(j.w) as w from (select a as n, item_id, w from joined union all select b, item_id, w from joined) j group by 1, 2),
   known as (select u.n from unit u where exists (select 1 from joined j where j.a = u.n or j.b = u.n)),
   each as (
-    select unit.n, i.item_id, greatest(b.w, s.w * case when k.n is null then 1 else .55 end) as w
+    select unit.n, i.item_id, greatest(b.w, s.w * case when k.n is null then 1 else .45 end) as w
     from unit cross join (select distinct item_id from single union select item_id from bound) i
     left join single s on s.n = unit.n and s.item_id = i.item_id left join bound b on b.n = unit.n and b.item_id = i.item_id left join known k on k.n = unit.n),
   words as (select e.item_id, exp(avg(ln(greatest(coalesce(e.w, 0), .03)))) as w from each e group by 1),
@@ -181,7 +181,7 @@ begin
     select b.id, b.position, coalesce(w.w, 0) as w, coalesce(l.z, 0) as z, coalesce(w.w, 0) + .3 * least(1, greatest(0, (coalesce(l.z, 0) - .5) / 4)) as s
     from tb2_board b left join words w on w.item_id = b.id left join looks l on l.item_id = b.id)
   select t.id, t.s::real from total t
-  where (t.w >= .25 or t.z >= 3.5) and t.s >= .4 * (select max(m.s) from total m)
+  where (t.w >= .3 or t.z >= 3.5) and t.s >= .5 * (select max(m.s) from total m)
   order by t.s desc, t.position desc limit least(greatest(max_results, 1), 500);
 end $$;
 
