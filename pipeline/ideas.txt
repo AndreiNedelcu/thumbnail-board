@@ -118,6 +118,18 @@ phone: movil, moviles, telefono, telefonos, smartphone, smartphones, celular, ce
 computer: ordenador, ordenadores, computadora, computadoras, computador, portatil, portatiles, ordenador portatil, computers, laptop, laptops, laptop computer, pc, macbook
 money: dinero, billete, billetes, dolar, dolares, euro, euros, moneda, monedas, efectivo, cash, bill, bills, banknote, banknotes, dollar, dollars, coin, coins
 code: codigo, codigos, codigo fuente, source code, coding
+car: coche, coches, carro, carros, auto, autos, automovil, automoviles, cars, automobile, automobiles
+clock: reloj, relojes, clocks, watch, watches, wristwatch, wristwatches, reloj de pulsera, timepiece, smartwatch
+light bulb: bombilla, bombillas, bulb, bulbs, lightbulb, lightbulbs, light bulbs
+gun: pistola, pistolas, pistol, pistols, guns, revolver, revolveres, handgun, handguns, firearm, arma de fuego
+trophy: trofeo, trofeos, trophies
+tv: television, televisor, televisores, televisions, tele, tvs, television set
+brain: cerebro, cerebros, brains
+skull: calavera, calaveras, craneo, craneos, skulls
+glasses: gafas, lentes, anteojos, eyeglasses, spectacles
+headphones: auriculares, cascos, headphone, earphones, headset
+animal: animales, animals
+food: comida, comidas, alimento, alimentos, foods
 social media: redes sociales, red social, social network, social networks
 ai: ia, inteligencia artificial, artificial intelligence
 usa: estados unidos, eeuu, ee uu, united states, us flag
@@ -125,4 +137,4 @@ new york: nueva york, nyc
 # Words that say nothing about a picture
 -: el, la, los, las, un, una, unos, unas, de, del, al, a, ante, con, entre, y, o, u, e, que, como, por, para, su, sus, se, es, son, esta, este, esto, estan, estar, ser, lo, le, les, mas, muy, sobre, hacia, desde, en, the, an, of, at, on, in, with, and, or, to, for, from, by, is, are, be, being, it, its, his, her, their, this, that, these, those, as, into, over, while, who, which, thumbnail, thumbnails, miniatura, miniaturas, imagen, imagenes, image, images, estilo, style, concepto, concept, algo, something, cosa, cosas, thing, things, mostrando, showing, against, junto, next, buscar, search
 # A picture of the first is also a picture of the second
-> man person, woman person, child person, baby child, baby person, crowd person, smile joy, laugh joy, hand drawn drawing, before and after comparison, screenshot interface, screenshot screen, cartoon drawing, cartoon illustration, neon glow
+> car vehicle, gun weapon, man person, woman person, child person, baby child, baby person, crowd person, smile joy, laugh joy, hand drawn drawing, before and after comparison, screenshot interface, screenshot screen, cartoon drawing, cartoon illustration, neon glow

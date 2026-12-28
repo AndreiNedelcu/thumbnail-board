@@ -52,9 +52,9 @@ class Lexicon:
     def __init__(self, learnt=(), wider=()):
         core, self.wider = ideas(); self.core = set(core.values()) - {""}
         f = HERE / "lexicon.json"; more = json.load(open(f)) if f.exists() else {"words": {}, "wider": {}}
-        self.words = {**dict(learnt), **more["words"], **core}; self.known = set(self.words.values()) - {""}
+        self.words = {**{w: core.get(t, t) for w, t in {**dict(learnt), **more["words"]}.items()}, **core}; self.known = set(self.words.values()) - {""}
         for idea, w in [*more["wider"].items(), *((i, [x for x in w.split(",") if x]) for i, w in wider)]:
-            if idea not in self.core: self.wider.setdefault(idea, w)
+            if idea not in core: self.wider.setdefault(idea, [core.get(g, g) for g in w])
 
     def pieces(self, text):
         """Text → [(idea or None for a word that says nothing, how it was written)], the longest known phrase first."""
