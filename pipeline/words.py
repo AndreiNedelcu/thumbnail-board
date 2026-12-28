@@ -4,6 +4,7 @@ Keys
   arrow        the idea, whatever the word or the language: flecha, flechas, arrow, arrows (ideas.txt, lexicon.json)
   arrow+red    two ideas that belong together: a red arrow, not an arrow and something red (alphabetical order)
   "dead        that very word, read on the picture or in the title or the channel
+  @vox         everything of that channel
 A colour alone is worth the area it covers, never a mention.
 `fold` and the reading of phrases are the same in the database (tb2_fold, tb2_search): change both or neither.
 """
@@ -247,6 +248,7 @@ def evidence(item, measure, record, lex):
             if lex.words.get(x) != "": add('"' + x, w)
         for x in lex.read(text):
             if x in lex.known and x not in SEEN: add(x, w)
+    if fold(item["channel"]): out["@" + fold(item["channel"])] = .9
     for k, w in graded.items():
         w = max(w, .6 * out.pop(k, 0))
         if w >= .1: out[k] = round(min(1, w), 2)

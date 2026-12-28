@@ -53,9 +53,9 @@ def build(store, ready, load, log=print):
     """→ (records, ideas, words) as the rows of the tables."""
     lex = Lexicon(store.rows("select word,idea from words"), store.rows("select idea,wider from wider"))
     keys = {i["id"]: evidence(i, m, r, lex) for i, m, r in ready}
-    used = Counter(k for e in keys.values() for k in e if k[0] != '"')
+    used = Counter(k for e in keys.values() for k in e if k[0] not in '"@')
     for e in keys.values():                                          # a pair of one single picture says no more than its two ideas
-        for k in [k for k in e if "+" in k and k[0] != '"' and used[k] < 2]: del e[k]
+        for k in [k for k in e if "+" in k and k[0] not in '"@' and used[k] < 2]: del e[k]
     X = looks(store, [i["hash"] for i, _, _ in ready])
     records = [{"id": i["id"], "hash": i["hash"], "about": (i["title"] or "") + "\n" + (i["channel"] or ""), "record": r, "palette": hexes(m["palette"]), "look": vector(X[n]), "keys": keys[i["id"]]}
                for n, (i, m, r) in enumerate(ready)]
@@ -90,7 +90,7 @@ DULL = {"clothing", "clothes", "body", "body part", "furniture", "accessory", "a
 
 def offers(keys, ready, lex, size=40):
     """[(idea, label)] to show when the search box opens: what this board has plenty of, taking turns between kinds."""
-    strong = Counter(k for e in keys.values() for k, w in e.items() if w >= .7 and k[0] != '"')
+    strong = Counter(k for e in keys.values() for k, w in e.items() if w >= .7 and k[0] not in '"@')
     fits = lambda k: 10 <= strong[k] <= .3 * len(keys)
     things, names = Counter(), defaultdict(Counter)
     for r in (r for _, _, r in ready if r):

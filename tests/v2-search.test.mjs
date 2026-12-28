@@ -19,11 +19,11 @@ before(async () => {
   store = await openSearchStore();
   await store.save([1, 2, 3, 4, 5, 6].map((n) => ({ id: id(n), title: `Title ${n}`, channel: n % 2 ? 'Vox' : 'Aperture', views: '1M', tags: ['style-minimal'], imageHash: hash(n), imageWidth: 1280, imageHeight: 720, thumbnailUrl: 'x' })));
   await store.rpc('tb2_put_records', { rows: [
-    row(1, { arrow: 0.9, red: 0.3, 'arrow+red': 0.9 }, 1),                    // a red arrow
+    row(1, { arrow: 0.9, red: 0.3, 'arrow+red': 0.9, '@vox': 0.9 }, 1),                    // a red arrow
     row(2, { arrow: 1, red: 0.9 }, 1),                                         // an arrow, and a lot of red elsewhere
     row(3, { arrow: 1 }, 1),
-    row(4, { woman: 1, surprise: 0.9, 'surprise+woman': 0.9, '"dead': 1 }, 2),
-    row(5, { man: 1, surprise: 0.9, skull: 0.8, dead: 0.5, '"red': 1 }, 3),
+    row(4, { woman: 1, surprise: 0.9, 'surprise+woman': 0.9, '"dead': 1, '@matt davella': 0.9 }, 2),
+    row(5, { man: 1, surprise: 0.9, skull: 0.8, dead: 0.7, '"red': 1, '@vox': 0.9 }, 3),
   ] });
   const word = (idea, seen, ...words) => words.map((w) => ({ word: w, idea, seen }));
   const words = [...word('arrow', false, 'arrow', 'arrows', 'flecha', 'flechas'), ...word('red', true, 'red', 'rojo', 'roja', 'rojos', 'rojas'), ...word('woman', true, 'woman', 'mujer'), ...word('man', true, 'man', 'hombre'),
@@ -63,6 +63,9 @@ test('it answers while typing and with a typo', async () => {
   assert.deepEqual(await ids('flec'), await ids('flecha'));
   assert.deepEqual(await ids('flehca'), await ids('flecha'));
   assert.deepEqual(await ids('sorpredida'), await ids('sorprendida'));
+});
+test('the name of a channel gives its thumbnails, also while typing it', async () => {
+  for (const q of ['Vox', 'VOX', 'vóx', 'Matt', 'matt d']) assert.deepEqual(new Set(await ids(q)), new Set(q.startsWith('m') || q.startsWith('M') ? [id(4)] : [id(1), id(5)]), q);
 });
 test('odd searches never fail', async () => {
   for (const q of ["'", '"', '%', '_____', '\\', "a' or 1=1 --", 'x'.repeat(5000), '日本', '🔥', '"" ""', '+', 'a+b "c']) assert.equal((await call('/search?q=' + encodeURIComponent(q))).status, 200, q);

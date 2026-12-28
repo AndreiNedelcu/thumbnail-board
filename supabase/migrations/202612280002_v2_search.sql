@@ -17,7 +17,7 @@ create table public.tb2_similar (
   updated_at timestamptz not null default now()
 );
 
--- What each picture answers to, and how well (0 to 1). Keys: arrow · arrow+red (they belong together) · "dead (that very word). See pipeline/words.py
+-- What each picture answers to, and how well (0 to 1). Keys: arrow · arrow+red (they belong together) · "dead (that very word) · @vox (the channel). See pipeline/words.py
 create table public.tb2_index (
   key text collate "C" not null,
   item_id text not null references public.tb2_records(item_id) on delete cascade,
@@ -126,14 +126,14 @@ begin
     else
       if length(one) >= 3 and not exists (select 1 from tb2_index x where x.key = one or x.key = '"' || one) then
         select array_agg(distinct p.idea) into near from
-          (select x.idea from tb2_words x where x.word like one || '%' and x.word not like '% %' and x.idea <> '' order by length(x.word), x.word limit 6) p;
-        if near is null and length(one) >= 5 then
+          (select x.idea from tb2_words x where starts_with(x.word, one) and x.word not like '% %' and x.idea <> '' order by length(x.word), x.word limit 6) p;
+        if near is null and length(one) >= 5 and not exists (select 1 from tb2_index x where starts_with(x.key, '@' || one)) then
           select array[s.idea] into near from (
             select x.idea, x.word,
               (select count(*) from generate_series(1, length(one) - 1) g where position(substr(one, g, 2) in x.word) > 0)::real / (length(one) - 1)
               + (select count(*) from generate_series(1, length(one)) g where position(substr(one, g, 1) in x.word) > 0)::real / length(one)
               - abs(length(x.word) - length(one)) * .1 as alike
-            from tb2_words x where x.word like left(one, 1) || '%' and x.idea <> '' and abs(length(x.word) - length(one)) <= 1) s
+            from tb2_words x where starts_with(x.word, left(one, 1)) and x.idea <> '' and abs(length(x.word) - length(one)) <= 1) s
           where s.alike >= 1.35 order by s.alike desc, s.word limit 1;
         end if;
       end if;
@@ -176,7 +176,11 @@ begin
     union all
     select 100 + k.a, i.item_id, coalesce(j.w, .3) from (select distinct a, b from joined where b = a + 1) k cross join (select distinct item_id from single union select item_id from joined) i
     left join joined j on j.a = k.a and j.b = k.b and j.item_id = i.item_id),
-  words as (select p.item_id, exp(avg(ln(greatest(coalesce(p.w, 0), .03)))) as w from parts p group by 1),
+  -- The name of a channel, or how it starts when it is no other word, gives all of its thumbnails.
+  words as (select a.item_id, max(a.w) as w from (
+    select p.item_id, exp(avg(ln(greatest(coalesce(p.w, 0), .03)))) as w from parts p group by 1
+    union all select x.item_id, x.weight from tb2_index x where x.key = '@' || tb2_fold(q)
+    union all select x.item_id, x.weight from tb2_index x where length(tb2_fold(q)) >= 3 and starts_with(x.key, '@' || tb2_fold(q)) and not exists (select 1 from single)) a group by 1),
   seen as (select r.item_id, case when target is null then 0 else -(r.look <#> target) end as s from tb2_records r),
   looks as (select v.item_id, (v.s - avg(v.s) over ()) / nullif(stddev_pop(v.s) over (), 0) as z from seen v),
   total as (
