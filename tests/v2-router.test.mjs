@@ -36,5 +36,7 @@ test('the board view joins videos, saved ones and variants, and hides what was d
   const rows = (await store.db.query('select id,variant,hash,saved,title from tb2_board order by position,variant')).rows;
   assert.deepEqual(rows.map((r) => [r.id, r.variant, r.saved, r.title]), [[v, false, true, 'T'], [v + '.bbbbbbbb', true, false, 'T']]);
   await store.delete([v]);
+  assert.deepEqual((await store.db.query('select id from tb2_board')).rows.map((r) => r.id), [v + '.bbbbbbbb']);   // the variant is its own reference
+  await store.db.query('update tb2_variants set deleted_at=now()');
   assert.equal((await store.db.query('select 1 from tb2_board')).rows.length, 0);
 });
