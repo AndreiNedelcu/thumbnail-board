@@ -65,6 +65,15 @@ test('whatever goes wrong noting it down, what he was doing is done', async () =
   assert.ok((await store.favorites()).includes(id(9))); assert.ok((await store.get('captured002')).deleted_at); await store.favorite(id(9), false); await write();
 });
 
+test('the database calls /publish by itself, once for each thing he does, and a call that cannot go out is not lost', async () => {
+  await store.db.exec(`create schema vault; create table vault.decrypted_secrets(name text, decrypted_secret text); insert into vault.decrypted_secrets values ('tb_api_url', 'https://x.test/functions/v1/board-api'), ('tb_auth_token', 'secret');
+    create schema net; create table net.sent(url text, headers jsonb); create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds integer default 5000) returns bigint language sql as 'insert into net.sent values (url, headers) returning 1::bigint'`);
+  const sent = async () => (await rows('delete from net.sent returning url, headers')); await store.save([id(1), id(2)].map((i) => ({ id: i, title: 'Two at once' })), 'update'); assert.deepEqual(await sent(), [{ url: 'https://x.test/functions/v1/board-v2/publish', headers: { 'Content-Type': 'application/json', 'X-Auth-Token': 'secret' } }]);
+  await store.rpc('tb2_publish_late'); assert.equal((await sent()).length, 1, 'the clock, while it is not written'); await write(); await store.rpc('tb2_publish_late'); assert.equal((await sent()).length, 0);
+  await store.db.exec('alter table net.sent rename to broken'); await store.favorite(id(1), true); await store.db.exec('alter table net.broken rename to sent'); assert.ok((await store.favorites()).includes(id(1))); await store.rpc('tb2_publish_late'); assert.equal((await sent()).length, 1);
+  await rows(`update tb2_publishing set at = now() - interval '25 hours'`); await write(); assert.ok(Date.now() - now().at < 5000); await store.favorite(id(1), false); await store.db.exec('drop schema net cascade; drop schema vault cascade'); await write();
+});
+
 // ---- The page ----
 const visit = async (name) => { calls = []; const m = await import(`../web/board.js?${name}`); return Object.assign(Object.create(m), { m, heard: 0 }); }, saw = (what) => calls.filter((c) => c.includes(what)).length, api_js = () => import('../web/api.js');
 test('a first visit draws without the database, and the next ones do not wait for anybody', async () => {

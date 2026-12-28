@@ -21,6 +21,7 @@ revoke all on public.tb2_files, public.tb2_changes, public.tb2_publishing from a
 grant all on public.tb2_files, public.tb2_changes, public.tb2_publishing to service_role;
 
 -- Calls POST /publish, with the two secrets of supabase/schedule.sql. pg_net sends it once the transaction is over. Where there is no pg_net (a test, this Mac) it does nothing.
+-- It never fails: what is noted down in tb2_changes stays there, and the clock asks again.
 create function public.tb2_ask_publish() returns void language plpgsql security definer set search_path = '' as $$
 declare address text; token text;
 begin
@@ -29,6 +30,7 @@ begin
   if address is null or token is null then return; end if;
   execute 'select net.http_post(url := $1, headers := $2, body := $3, timeout_milliseconds := 60000)'
     using replace(address, '/board-api', '/board-v2') || '/publish', jsonb_build_object('Content-Type', 'application/json', 'X-Auth-Token', token), '{}'::jsonb;
+exception when others then raise warning 'tb2_ask_publish: %', sqlerrm;
 end $$;
 
 -- ---- Something the list shows has changed ----
