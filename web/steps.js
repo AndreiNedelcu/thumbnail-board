@@ -6,12 +6,12 @@ export const START = { view: 'board', q: '', trail: [], one: null, saved: false,
 // The filters, `f`: { colour, stars, tags: [], … }. One that takes away begins with “-”.
 export const KINDS = ['tags', 'people', 'text', 'layout', 'style', 'channels'];
 export function params(f) {
-  const p = new URLSearchParams(); if (f.colour) p.append('colour', f.colour); for (const kind of KINDS) for (const k of f[kind] || []) p.append(kind, k); if (f.stars) p.append('stars', f.stars); return p;
+  const p = new URLSearchParams(); if (f.colour) p.append('colour', f.colour); for (const kind of KINDS) for (const k of f[kind] || []) k[0] === '-' ? p.append(`not_${kind}`, k.slice(1)) : p.append(kind, k); if (f.stars) p.append('stars', f.stars); return p;
 }
 /** The filters of an address, or of what he has just picked. None is null. */
 export function filters(from) {
   const p = from instanceof URLSearchParams ? from : params(from || {}), f = {}, colour = p.get('colour'), stars = +p.get('stars'); if (/^[0-9a-f]{6}$/.test(colour)) f.colour = colour; if (stars > 0 && stars < 6) f.stars = Math.floor(stars);
-  for (const kind of KINDS) { const l = [...new Set(p.getAll(kind))].filter(Boolean); if (l.length) f[kind] = l; } return Object.keys(f).length ? f : null;
+  for (const kind of KINDS) { const l = [...new Set([...p.getAll(kind), ...p.getAll(`not_${kind}`).map((k) => `-${k}`)])].filter(Boolean); if (l.length) f[kind] = l; } return Object.keys(f).length ? f : null;
 }
 
 export function address({ view, q, trail, one, saved, f }) {

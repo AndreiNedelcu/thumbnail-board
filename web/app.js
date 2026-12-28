@@ -75,7 +75,7 @@ export class App {
   list() {
     const { q, saved, seed, f } = this.s, top = this.top, words = q.trim(), here = (ids) => ids.filter((id) => id !== top && board.get1(id) && (!saved || top || board.isSaved(id)) && (!f?.stars || top || board.stars(id) >= f.stars));
     if (!top && board.isBin(words)) { const bin = board.deleted(), known = board.known(bin); return known ? known.ids.filter(board.binned) : bin.then(({ ids }) => ids); }
-    const answer = f && !top ? board.pick(words, f) || (words ? board.search(words) : null) : words ? board.search(words, top) : top ? board.similar(top) : null;
+    const answer = f && !top ? board.pick(words, f, this.dragging) || (words ? board.search(words) : null) : words ? board.search(words, top) : top ? board.similar(top) : null;
     if (!board.whole && (answer || saved || seed || f)) { answer?.catch(() => {}); return board.complete().then(() => this.list()); } // for these, the first ones are not enough
     if (!answer) return here(seed ? board.shuffled(seed) : board.all().map((x) => x.id));
     const known = board.known(answer);

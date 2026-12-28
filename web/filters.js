@@ -24,7 +24,7 @@ export class Filters {
     addEventListener('pointerdown', (e) => { if (this.name && !this.el.contains(e.target) && !this.tokens.contains(e.target)) this.open(null); });
   }
   get f() { return this.app.s.f || {}; }
-  toggle(on = !this.on) { this.on = on; if (!on) this.open(null); this.paint(); this.app.settleTop(); if (on) board.offers(this.app.s.q.trim(), null).catch(() => {}); }
+  toggle(on = !this.on) { this.on = on; if (!on) this.open(null); this.paint(); this.app.settleTop(); if (on) for (const ask of [board.offers(this.app.s.q.trim(), this.app.s.f), board.colours()]) ask.catch(() => {}); }
   /** Esc: the panel first, then the row. */
   back() { if (this.name) { this.open(null); return true; } if (this.on && !this.app.s.f) { this.toggle(false); return true; } return false; }
 
@@ -56,7 +56,7 @@ export class Filters {
   // ---------- the panels ----------
   open(name) {
     this.name = name; this.fresh = true; this.typed = ''; this.box.hidden = !name; this.box.replaceChildren(); this.kept = null; this.box.dataset.k = name || ''; for (const b of this.menu.children) b.setAttribute('aria-expanded', String(b.dataset.k === name)); if (!name) return;
-    if (name === 'colour') this.box.append(this.picker()); else this.refill(); const b = [...this.menu.children].find((x) => x.dataset.k === name); this.box.style.left = `${Math.max(8, Math.min(b.offsetLeft - 8, this.el.clientWidth - this.box.offsetWidth - 8))}px`; this.box.querySelector('input:not([type=text])')?.focus({ preventScroll: true });
+    if (name === 'colour') { board.colours().catch(() => {}); this.box.append(this.picker()); } else this.refill(); const b = [...this.menu.children].find((x) => x.dataset.k === name); this.box.style.left = `${Math.max(8, Math.min(b.offsetLeft - 8, this.el.clientWidth - this.box.offsetWidth - 8))}px`; this.box.querySelector('input:not([type=text])')?.focus({ preventScroll: true });
   }
   /** What is left changes with every pick, and the counts with it: the ones there were stay until the new ones are here. */
   refill() {
@@ -77,15 +77,15 @@ export class Filters {
     if (on) [...this.box.querySelectorAll('.pill')].find((b) => b.dataset.id === on)?.focus({ preventScroll: true });
   }
   _stars(all) {
-    this.box.replaceChildren(...all.stars.map(({ k, n }) => h('button.frate', { 'aria-pressed': String(this.f.stars === k), 'aria-label': k < 5 ? `${k} or more` : '5', onclick: () => this.change({ ...this.f, stars: this.f.stars === k ? 0 : k }) }, stars(k), k < 5 && h('span.plus', {}, 'or more'), h('span.c', {}, n))));
+    this.box.replaceChildren(...[5, 4, 3, 2, 1].map((k) => ({ k, n: all.stars.find((s) => s.k === k)?.n || all.stars.findLast((s) => s.k > k)?.n || 0 })).map(({ k, n }) => h('button.frate', { disabled: !n && this.f.stars !== k, 'aria-pressed': String(this.f.stars === k), 'aria-label': k < 5 ? `${k} or more` : '5', onclick: () => this.change({ ...this.f, stars: this.f.stars === k ? 0 : k }) }, stars(k), k < 5 && h('span.plus', {}, 'or more'), h('span.c', {}, n))));
   }
 
   // ---------- any colour ----------
   picker() {
-    let t = toTone(this.f.colour || 'e5383b'); const bar = h('div.hue', { role: 'slider', tabindex: '0', 'aria-label': 'Tone', 'aria-valuemin': '0', 'aria-valuemax': '360' }, h('i')), square = h('div.shades', { tabindex: '0', role: 'slider', 'aria-label': 'Light and colour' }, h('i')), hex = h('input', { type: 'text', 'aria-label': 'Code', maxlength: '7', spellcheck: 'false', autocomplete: 'off' });
-    const show = () => { const c = toHex(t), f = this.f.colour; bar.firstChild.style.left = `${t[0] / 3.6}%`; bar.firstChild.style.background = `hsl(${t[0]} 100% 50%)`; bar.setAttribute('aria-valuenow', Math.round(t[0])); square.style.setProperty('--tone', `hsl(${t[0]} 100% 50%)`); Object.assign(square.firstChild.style, { left: `${t[1] * 100}%`, top: `${(1 - t[2]) * 100}%`, background: `#${c}` }); if (document.activeElement !== hex) hex.value = f ? `#${f}` : ''; for (const b of box.querySelectorAll('.sw')) b.setAttribute('aria-pressed', String(b.dataset.c === f)); };
+    let t = this.f.colour ? toTone(this.f.colour) : [4, 0.8, 0.85]; const bar = h('div.hue', { role: 'slider', tabindex: '0', 'aria-label': 'Tone', 'aria-valuemin': '0', 'aria-valuemax': '360' }, h('i')), square = h('div.shades', { tabindex: '0', role: 'slider', 'aria-label': 'Light and colour' }, h('i')), hex = h('input', { type: 'text', 'aria-label': 'Code', maxlength: '7', spellcheck: 'false', autocomplete: 'off' });
+    const show = () => { const c = toHex(t), f = this.f.colour; bar.firstChild.style.left = `${t[0] / 3.6}%`; bar.firstChild.style.background = `#${toHex([t[0], 0.8, 0.85])}`; bar.setAttribute('aria-valuenow', Math.round(t[0])); square.style.setProperty('--tone', `hsl(${t[0]} 100% 50%)`); Object.assign(square.firstChild.style, { left: `${t[1] * 100}%`, top: `${(1 - t[2]) * 100}%`, background: `#${c}` }); if (document.activeElement !== hex) hex.value = f ? `#${f}` : ''; for (const b of box.querySelectorAll('.sw')) b.setAttribute('aria-pressed', String(b.dataset.c === f)); };
     const send = (how) => { show(); this.app.tint(toHex(t), how); }, live = () => send('live'), end = () => { send('end'); }, exact = (c) => { t = toTone(c); this.app.tint(c, 'end'); show(); };
-    drag(bar, (x) => { t = [Math.min(359.9, x * 360), t[1] < 0.15 ? 0.8 : t[1], t[2] < 0.2 ? 0.85 : t[2]]; live(); }, end); drag(square, (x, y) => { t = [t[0], x, 1 - y]; live(); }, end);
+    drag(bar, (x) => { t = [Math.min(359.9, x * 360), t[1] < 0.2 ? 0.8 : t[1], t[2] < 0.25 ? 0.85 : t[2]]; live(); }, end); drag(square, (x, y) => { t = [t[0], x, 1 - y]; live(); }, end);
     const step = (e, fn) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); fn(d); end(); }, keep = (v) => Math.max(0, Math.min(1, v)); bar.addEventListener('keydown', (e) => step(e, ([x, y]) => { t[0] = (t[0] + (x || y) * 6 + 360) % 360; })); square.addEventListener('keydown', (e) => step(e, ([x, y]) => { t[1] = keep(t[1] + x * 0.05); t[2] = keep(t[2] + y * 0.05); }));
     hex.addEventListener('keydown', (e) => { e.stopPropagation(); const c = hex.value.trim().replace(/^#/, '').toLowerCase(); if (e.key === 'Escape') { hex.blur(); this.open(null); } if (e.key === 'Enter' && /^[0-9a-f]{6}$/.test(c)) exact(c); });
     const sw = (c, name) => h('button.sw', { style: `background:#${c}`, 'data-c': c, 'aria-label': name, title: name, onclick: () => (this.f.colour === c ? this.app.tint('', 'end') : exact(c)) });

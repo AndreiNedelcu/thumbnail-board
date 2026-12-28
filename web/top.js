@@ -82,7 +82,7 @@ export class Top extends Wall {
   tint(hex, how) {
     const f = () => ({ ...this.s.f, colour: this.tone }), first = this.filters.fresh; this.tone = hex;
     if (how !== 'live') { clearTimeout(this.pace); this.pace = 0; this.dragging = false; this.filters.fresh = false; this.filter(f(), first ? 'new' : 'same'); return; }
-    this.dragging = true; if (first) { this.filters.fresh = false; this.filter(f(), 'new'); return; } this.pace ||= setTimeout(() => { this.pace = 0; this.filter(f(), 'live'); }, 80);
+    this.dragging = true; if (first) { this.filters.fresh = false; this.filter(f(), 'new'); return; } this.pace ||= setTimeout(() => { this.pace = 0; this.filter(f(), 'live'); }, board.quick() ? 24 : 90);
   }
 
   // ---------- stars ----------

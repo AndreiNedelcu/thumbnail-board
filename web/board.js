@@ -1,6 +1,7 @@
 // The board in memory: what there is, what is saved, what is like what. The page draws; nothing here touches the document.
 import { get, read, mine, local } from './api.js';
 import { params } from './steps.js';
+import { openTones } from './tones.js';
 
 const CACHE = 'tb2-board', WORDS = 'tb2-suggest', ASKED = 'tb2-asked';
 let items = [], by = new Map(), tests = new Map(), version = null;
@@ -55,9 +56,9 @@ async function ask(early) {
 
 // ---- What the server knows of each one, asked once ----
 const asked = new Map();
-function once(path, ask = read) {
+function once(path) {
   if (!asked.has(path)) {
-    const answer = ask(path); asked.set(path, answer);
+    const answer = read(path); asked.set(path, answer);
     answer.then((value) => { answer.value = value; }, () => asked.delete(path));
     if (asked.size > 400) asked.delete(asked.keys().next().value);
   }
@@ -67,15 +68,18 @@ const path = { similar: (id) => `/similar?id=${id}`, item: (id) => `/item?id=${i
 export const item = (id) => once(path.item(id));
 export const similar = (id) => once(path.similar(id));
 export const search = (q, like) => once(path.search(q, like));
-/** With filters. What is taken out (`-arrow`) is what has it, less; the stars are here already. Null when there is nothing to ask. */
-export function pick(q, f) {
-  const yes = params({ ...f, stars: 0 }), no = [], f2 = new URLSearchParams(); if (q) f2.set('q', q);
-  for (const [k, v] of yes) if (v[0] === '-') no.push(`/search?${new URLSearchParams([[k, v.slice(1)]])}`); else f2.append(k, v);
-  const some = String(f2) && `/search?${f2}`; if (!some && !no.length) return null; if (!no.length) return once(some);
-  return once(`${some} less ${no}`, () => Promise.all([some ? once(some) : null, ...no.map((n) => once(n))]).then(([a, ...out]) => { const bad = new Set(out.flatMap((l) => l.ids)); return { ids: (a ? a.ids : items.map((x) => x.id)).filter((id) => !bad.has(id)) }; }));
+let tones = null; // the colours of the whole board, once he goes for one: the wall follows his finger without asking for each step
+export const colours = () => (tones ? Promise.resolve() : once('/palettes').then(({ items: all }) => { if (all.length) tones = openTones(all); }));
+export const quick = () => !!tones;
+const here = (value) => Object.assign(Promise.resolve(value), { value });
+/** With filters. The stars are here already (web/app.js looks at them). Null when there is nothing to ask. `live`: he is still choosing the colour. */
+export function pick(q, f, live) {
+  const ask = params({ ...f, stars: 0 }), rest = params({ ...f, stars: 0, colour: '' }); if (q) { ask.set('q', q); rest.set('q', q); } if (!String(ask)) return null;
+  if (f.colour && tones && (!q || live)) { const among = String(rest) && once(`/search?${rest}`); if (!among) return here({ ids: tones([f.colour]) }); if (among.value) return here({ ids: tones([f.colour], new Set(among.value.ids)) }); }
+  return once(`/search?${ask}`);
 }
 /** What can be picked, and how many of what is left have it. */
-export function offers(q, f) { const p = new URLSearchParams([...params(f || {})].filter(([, v]) => v[0] !== '-')); if (q) p.set('q', q); return once(`/filters?${p}`); }
+export function offers(q, f) { const p = params(f || {}); if (q) p.set('q', q); return once(`/filters?${p}`); }
 export const known = (promise) => promise.value; // the answer when it is already here
 export function ahead(id) { similar(id).catch(() => {}); item(id).catch(() => {}); } // he is about to open it
 
