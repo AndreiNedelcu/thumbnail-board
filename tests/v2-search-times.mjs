@@ -15,7 +15,7 @@ const stand = {}; let now, list; if (files) { const { items } = await real('/boa
 /** For each file, thumbnails that weigh the same, already in this place of the CDN. */
 async function standIns(items) {
   const some = items.filter((x) => x.l).slice(100, 140).flatMap((x) => [`w320/${x.h}.webp`, `${x.h}.jpg`]).map((n) => `${REAL}/storage/v1/object/public/thumbnails/${n}`), sizes = []; for (const url of some) await fetch(url).then(async (r) => sizes.push({ url, size: (await r.arrayBuffer()).byteLength }), () => {});
-  const { index, looks, board } = now, weigh = { 'now.bin': gzipSync(JSON.stringify(now)).length, [board]: list.length }; for (const n of [index, looks]) weigh[n] = (await readFile(`${files}/${n}`)).length;
+  const { index, looks, similar, board } = now, weigh = { 'now.bin': gzipSync(JSON.stringify(now)).length, [board]: list.length }; for (const n of [index, looks, similar]) weigh[n] = (await readFile(`${files}/${n}`)).length;
   for (const [name, bytes] of Object.entries(weigh)) { let left = bytes; stand[name] = []; while (left > 5000) { const next = sizes.filter((x) => !Object.values(stand).flat().includes(x.url)).sort((a, b) => Math.abs(a.size - left) - Math.abs(b.size - left))[0]; stand[name].push(next.url); left -= next.size; } }
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
