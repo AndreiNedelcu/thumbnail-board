@@ -142,3 +142,50 @@ test('light copies: the ones missing are listed, checked, stored for a year and 
   assert.ok(!(await call('GET', '/light')).hashes.includes(hash));
   assert.equal((await store.db.query('select light from tb2_board where hash=$1', [hash])).rows[0].light, true);
 });
+
+const reopened = async (vid) => (await store.db.query('select was from tb2_reopened where video_id=$1 order by at', [vid])).rows.map((r) => r.was);
+
+test('a rejected video he saves by hand goes to the board with its tags and its mark, and what it was is noted', async () => {
+  const video = 'capture0010', picture = jpeg('rejected'), old = 'd'.repeat(64);
+  await store.save([{ id: video, title: 'Old', tags: ['style-minimal'], thumbnailUrl: 'https://x.test/old.jpg', imageHash: old }], 'add', 'rejected');
+  await store.favorite(video, true);
+  const body = { video, title: 'YouTube', channel: 'C', images: [image(picture, true)] };
+  assert.deepEqual(await call('POST', '/capture', body), { status: 200, ok: true, added: [video], existed: [] });
+  const row = await store.get(video);
+  assert.deepEqual([row.status, row.data.imageHash, row.data.title, row.data.tags], ['board', hashOf(picture), 'Old', ['style-minimal']]);
+  assert.equal((await board(video))[0].saved, true);
+  assert.deepEqual((await reopened(video)).map((w) => [w.status, w.deleted_at, w.data.imageHash]), [['rejected', null, old]]);
+  assert.deepEqual((await call('POST', '/capture', body)).existed, [video]);
+  assert.equal((await reopened(video)).length, 1, 'only noted when it changes');
+});
+
+test('one he deleted comes back only when he says so, as he left it', async () => {
+  const video = 'capture0011', picture = jpeg('deleted'), body = { video, title: 'T', channel: 'C', images: [image(picture, true)] };
+  await call('POST', '/capture', body); await call('POST', '/tags', { id: video, tags: ['style-minimal'] }); await call('POST', '/delete', { ids: [video] });
+  const gone = (await store.get(video)).deleted_at;
+  for (const restore of [undefined, false, 'yes'])
+    assert.deepEqual(await call('POST', '/capture', { ...body, restore }), { status: 200, ok: true, added: [], existed: [], refused: 'deleted' });
+  assert.deepEqual((await store.get(video)).deleted_at, gone); assert.deepEqual(await reopened(video), []);
+  assert.deepEqual((await call('POST', '/capture', { ...body, restore: true })).added, [video]);
+  assert.deepEqual((await board(video)).map((r) => [r.id, r.hash, r.tags]), [[video, hashOf(picture), ['style-minimal']]]);
+  const [was] = await reopened(video);
+  assert.equal(new Date(was.deleted_at).getTime(), new Date(gone).getTime()); assert.deepEqual([was.status, was.data.tags], ['board', ['style-minimal']]);
+});
+
+test('variants stay when the main picture is deleted, and the first one he picks later is the main one', async () => {
+  const video = 'capture0012', [a, b, c, d] = ['wa', 'wb', 'wc', 'wd'].map((s) => jpeg(s, 720, 404)), id = (x) => `${video}.${hashOf(x).slice(0, 8)}`;
+  // Neither is the one YouTube calls main: the first he chose is.
+  assert.deepEqual((await call('POST', '/capture', { video, title: 'T', images: [image(b), image(a)] })).added, [video, id(a)]);
+  assert.equal((await store.get(video)).data.imageHash, hashOf(b));
+  await call('POST', '/tags', { id: id(a), tags: ['text-number'] });
+  assert.deepEqual((await call('POST', '/delete', { ids: [video] })).deleted, [video]);
+  assert.deepEqual((await board(video)).map((r) => [r.id, r.title, r.tags]), [[id(a), 'T', ['text-number']]]);
+  assert.ok((await call('GET', '/captured')).videos.includes(video));
+  assert.deepEqual((await call('GET', `/captured?video=${video}`)).pictures, [{ id: id(a), hash: hashOf(a) }]);
+  assert.deepEqual(await call('POST', '/capture', { video, images: [image(a)] }), { status: 200, ok: true, added: [], existed: [id(a)] }, 'nothing to ask: it is there');
+  assert.equal((await call('POST', '/capture', { video, images: [image(c), image(d)] })).refused, 'deleted');
+  assert.deepEqual((await call('POST', '/capture', { video, restore: true, images: [image(c), image(d), image(a)] })), { status: 200, ok: true, added: [video, id(d)], existed: [id(a)] });
+  assert.equal((await store.get(video)).data.imageHash, hashOf(c));
+  assert.deepEqual((await board(video)).map((r) => r.hash).sort(), [a, c, d].map(hashOf).sort());
+  assert.equal((await reopened(video))[0].data.imageHash, hashOf(b), 'the picture he deleted is still known');
+});

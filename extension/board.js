@@ -35,7 +35,7 @@ export function board({ local, session, fetcher = fetch, now = Date.now }) {
         return response.ok ? (await response.json()).pictures.map((p) => `${PROJECT}/storage/v1/object/public/thumbnails/${p.hash}.jpg`) : [];
       } catch { return []; }
     },
-    /** { ok, added, existed } or { ok: false, msg, token: true when it is missing or wrong } */
+    /** { ok, added, existed }, with refused: 'deleted' when he has to say if it comes back, or { ok: false, msg, token: true when it is missing or wrong } */
     async save({ body }) {
       const key = await token();
       if (!key) return { ok: false, token: true, msg: 'Token needed' };
@@ -44,7 +44,7 @@ export function board({ local, session, fetcher = fetch, now = Date.now }) {
         const answer = await response.json().catch(() => ({}));
         if (response.status === 401) return { ok: false, token: true, msg: 'Wrong token' };
         if (!response.ok || !answer.ok) return { ok: false, msg: answer.msg || `The board answered ${response.status}` };
-        if (answer.refused) return { ok: false, msg: answer.refused === 'deleted' ? 'You deleted it before' : 'You rejected it before' };
+        if (answer.refused) return answer;
         const { videos: known = [] } = await session.get('videos');
         if (!known.includes(body.video)) await session.set({ videos: [...known, body.video] });
         return answer;

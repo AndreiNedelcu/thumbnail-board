@@ -125,6 +125,16 @@ test('it knows what is on the board and what he saw, and asks for the list once 
   assert.match((await tb.pictures({ id: 'extension01' }))[0], /\/public\/thumbnails\/[0-9a-f]{64}\.jpg$/);
 });
 
+test('one he deleted is not saved, nor taken as saved, until he says it comes back', async () => {
+  const session = area(), tb = board({ local: area({ tbToken: 'test-only-token' }), session, fetcher: api });
+  const body = { video: 'extension03', images: [{ data: jpeg('c'), main: true }] };
+  await tb.save({ body }); await store.delete(['extension03']); session.values.at = 0; session.values.videos = [];
+  assert.equal((await tb.save({ body })).refused, 'deleted');
+  assert.equal((await tb.state({ id: 'extension03' })).saved, false);
+  assert.deepEqual(await tb.save({ body: { ...body, restore: true } }), { ok: true, added: ['extension03'], existed: [] });
+  assert.equal((await tb.state({ id: 'extension03' })).saved, true);
+});
+
 test('without connection it says so and breaks nothing', async () => {
   const tb = board({ local: area({ tbToken: 'x' }), session: area(), fetcher: async () => { throw new Error('offline'); } });
   assert.deepEqual(await tb.save({ body: {} }), { ok: false, msg: 'No connection' });

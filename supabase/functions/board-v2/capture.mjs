@@ -76,7 +76,7 @@ async function capture({ body, store, fetcher }) {
   const stored = await Promise.all(pictures.map(async ({ bytes, type, ...picture }) => ({
     ...picture, url: type !== 'image/jpeg' && store.url ? await put(store, fetcher, `${picture.hash}.jpg`, type, bytes) : await store.uploadImage(bytes, picture.hash),
   })));
-  return store.rpc('tb2_capture', { vid: body.video, info, pictures: stored });
+  return store.rpc('tb2_capture', { vid: body.video, info, pictures: stored, restore: body.restore === true });
 }
 
 function split(ids) {

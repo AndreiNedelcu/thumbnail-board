@@ -1,6 +1,6 @@
 // What he sees on YouTube: a button on the thumbnail under the pointer, the picture of the video he is watching in the
-// corner, and the panel to choose when the video is testing several pictures. One layer of its own over the page: it
-// never touches YouTube's elements, so a change of theirs cannot break it.
+// corner, and the panel: to choose when the video is testing several pictures, or to bring back one he deleted. One layer
+// of its own over the page: it never touches YouTube's elements, so a change of theirs cannot break it.
 (() => {
   document.getElementById('thumbnail-board')?.remove(); // what an older copy of the extension left on the page
   const YouTube = globalThis.tbYouTube;
@@ -31,7 +31,7 @@
       background: var(--glass); backdrop-filter: var(--blur); box-shadow: var(--shadow), inset 0 0 0 1px var(--edge); animation: in .2s var(--curve); }
     .tiles { display: grid; gap: 8px; }
     .tile { position: relative; aspect-ratio: 16/9; border-radius: 8px; background: var(--ink) center/cover; box-shadow: inset 0 0 0 1px var(--edge); transition: box-shadow .15s; }
-    .tile:hover { box-shadow: 0 0 0 2px rgba(255,255,255,.4); }
+    .tile:not(.still):hover { box-shadow: 0 0 0 2px rgba(255,255,255,.4); }
     .tile[aria-checked=true] { box-shadow: 0 0 0 2px #fff; }
     .tile .mark { position: absolute; left: 6px; top: 6px; height: 24px; min-width: 24px; padding: 0 4px; visibility: hidden; }
     .tile .mark svg { width: 16px; height: 16px; stroke-width: 2.5; }
@@ -39,7 +39,8 @@
     .tile[aria-disabled=true] { cursor: default; box-shadow: inset 0 0 0 1px var(--edge); }
     .tile[aria-disabled=true] .mark { visibility: visible; color: var(--ok); }
     .waiting { cursor: progress; background: var(--fill); animation: wait 1s ease-in-out infinite alternate; }
-    .foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+    .foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 10px; }
+    .foot span { margin: 0 auto 0 4px; }
     .foot button { height: 32px; padding: 0 14px; border-radius: 8px; display: flex; align-items: center; background: var(--fill); transition: background .15s; }
     .foot button:hover { background: var(--over); }
     .foot .main { background: #fff; color: var(--ink); }
@@ -143,7 +144,7 @@
     if (id && ![...controls].some((c) => !c.image && c.id === id)) control(id);
     place();
   }
-  document.addEventListener('yt-navigate-finish', () => { panel?.close(true); watch(); });
+  document.addEventListener('yt-navigate-finish', () => { panel?.leave(); watch(); });
   watch();
 
   // ---- Saving
@@ -155,8 +156,9 @@
   });
 
   async function save(c) {
-    if (c.state === 'busy' || panel?.control === c) return;
-    panel?.close(true);
+    if (panel?.control === c) return panel.box.focus({ preventScroll: true }); // it is already asking
+    if (c.state === 'busy') return;
+    panel?.leave();
     c.show('busy');
     try {
       const details = YouTube.details(c.id);
@@ -171,8 +173,13 @@
       if (!chosen) return c.show(there.length ? 'done' : 'idle');
       if (chosen.length) {
         c.show('busy');
-        const images = await Promise.all(chosen.map(async (p) => ({ data: await base64(p.blob), main: p === list[0] })));
-        const answer = await ask({ type: 'save', body: { video: c.id, ...(await details), images } });
+        const images = await Promise.all(chosen.map(async (p, i) => ({ data: await base64(p.blob), main: i === 0 })));
+        const body = { video: c.id, ...(await details), images };
+        let answer = await ask({ type: 'save', body });
+        if (answer?.refused === 'deleted') {
+          if (!(await bringBack(c, chosen))) return c.show(there.length ? 'done' : 'idle');
+          answer = await ask({ type: 'save', body: { ...body, restore: true } });
+        }
         if (!answer?.ok) throw new Error(answer?.msg || 'Not saved');
       }
       c.show(chosen.length || there.length ? 'done' : 'idle');
@@ -185,20 +192,64 @@
     }
   }
 
-  // ---- The panel of a test. Leaving it keeps what is ticked, so nothing he asked to save is lost; Esc saves nothing.
+  // ---- The panel, beside the button that opened it. Its promise says if he went ahead: Esc is no, and what a click
+  // elsewhere or another page means is up to each one (`leaving`).
+  const COLUMN = 'minmax(0, 208px)';
+  function openPanel(c, box, ok, leaving) {
+    return new Promise((resolve) => {
+      const close = (yes) => {
+        if (panel?.box !== box) return;
+        panel = null;
+        box.remove();
+        document.removeEventListener('pointerdown', outside, true);
+        resolve(yes);
+      };
+      const outside = (event) => { if (!event.composedPath().some((e) => e === box || e === c.element)) close(leaving); };
+      ok.addEventListener('click', () => close(true));
+      box.addEventListener('keydown', (event) => {
+        event.stopPropagation(); // YouTube has a shortcut on almost every key
+        if (event.key === 'Escape') close(false);
+        if (event.key === 'Enter' && event.target === box) close(true);
+      });
+      box.tabIndex = -1;
+      panel = { control: c, box, leave: () => close(leaving), place: () => {
+        const from = (c.image || c.element).getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = box;
+        const left = c.image ? from.left : from.right - w, top = c.image && from.bottom + h + 20 < innerHeight ? from.bottom + 8 : from.top - h - 8;
+        box.style.left = `${Math.max(12, Math.min(left, innerWidth - w - 12))}px`;
+        box.style.top = `${Math.max(12, Math.min(top, innerHeight - h - 12))}px`;
+      } };
+      layer.append(box);
+      panel.place();
+      box.focus({ preventScroll: true });
+      document.addEventListener('pointerdown', outside, true);
+    });
+  }
+
+  /** He deleted this video: only he can bring it back, so leaving means no. */
+  function bringBack(c, pictures) {
+    const tiles = make('div', 'tiles', ...pictures.map((p) => {
+      const tile = make('div', 'tile still');
+      tile.style.backgroundImage = `url("${p.url}")`;
+      return tile;
+    })), ok = make('button', 'main', 'Restore');
+    tiles.style.gridTemplateColumns = `repeat(${pictures.length}, ${COLUMN})`;
+    return openPanel(c, make('div', 'panel', tiles, make('div', 'foot', make('span', '', 'Deleted'), ok)), ok, false);
+  }
+
+  /** The pictures of a test. Leaving keeps what is ticked, so nothing he asked to save is lost. The first he ticks is the main one. */
   function choose(c, board) {
-    const tiles = make('div', 'tiles'), all = make('button', '', 'All'), ok = make('button', 'main'), box = make('div', 'panel', tiles, make('div', 'foot', all, ok));
+    const tiles = make('div', 'tiles'), all = make('button', '', 'All'), ok = make('button', 'main');
     const ticked = new Set(), drawn = new Map();
-    let list = [], there = [], first = true, finished = false, answer;
-    const done = new Promise((resolve) => { answer = resolve; });
+    let list = [], there = [], first = true, finished = false;
     const free = () => list.filter((p) => !there.some((q) => YouTube.same(p, q)));
+    const chosen = () => { const left = free(); return [...ticked].filter((p) => left.includes(p)); };
     const draw = (complete) => {
       for (const p of list) {
         let tile = drawn.get(p);
         if (!tile) {
           drawn.set(p, (tile = make('button', 'tile', make('span', 'mark', icon('done')))));
           tile.setAttribute('role', 'checkbox');
-          tile.addEventListener('click', () => { if (free().includes(p)) { if (!ticked.delete(p)) ticked.add(p); draw(true); } });
+          tile.addEventListener('click', () => { if (free().includes(p)) { if (!ticked.delete(p)) ticked.add(p); draw(finished); } });
           tiles.append(tile);
         }
         tile.style.backgroundImage = `url("${p.url}")`;
@@ -210,41 +261,17 @@
       if (complete) finished = true;
       if (finished) waiting?.remove(); else tiles.append(waiting || make('div', 'tile waiting'));
       const count = tiles.children.length;
-      tiles.style.gridTemplateColumns = `repeat(${count === 4 ? 2 : count}, minmax(0, 208px))`;
-      const n = free().filter((p) => ticked.has(p)).length;
+      tiles.style.gridTemplateColumns = `repeat(${count === 4 ? 2 : count}, ${COLUMN})`;
+      const n = chosen().length;
       ok.textContent = n ? `Save ${n}` : 'Save';
       ok.setAttribute('aria-disabled', !n);
       all.setAttribute('aria-disabled', n === free().length);
       panel?.place();
     };
-    const close = (keep) => {
-      if (panel?.box !== box) return;
-      panel = null;
-      box.remove();
-      document.removeEventListener('pointerdown', outside, true);
-      const chosen = free().filter((p) => ticked.has(p));
-      answer(keep && chosen.length ? chosen : null);
-    };
-    const outside = (event) => { if (!event.composedPath().includes(box)) close(true); };
     all.addEventListener('click', () => { free().forEach((p) => ticked.add(p)); draw(finished); });
-    ok.addEventListener('click', () => close(true));
-    box.addEventListener('keydown', (event) => {
-      event.stopPropagation(); // YouTube has a shortcut on almost every key
-      if (event.key === 'Escape') close(false);
-      if (event.key === 'Enter' && event.target === box) close(true);
-    });
-    box.tabIndex = -1;
-    panel = { control: c, box, close, place: () => {
-      const from = (c.image || c.element).getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = box;
-      const left = c.image ? from.left : from.right - w, top = c.image && from.bottom + h + 20 < innerHeight ? from.bottom + 8 : from.top - h - 8;
-      box.style.left = `${Math.max(12, Math.min(left, innerWidth - w - 12))}px`;
-      box.style.top = `${Math.max(12, Math.min(top, innerHeight - h - 12))}px`;
-    } };
-    layer.append(box);
-    box.focus({ preventScroll: true });
-    document.addEventListener('pointerdown', outside, true);
+    const answer = openPanel(c, make('div', 'panel', tiles, make('div', 'foot', all, ok)), ok, true).then((yes) => (yes && chosen().length ? chosen() : null));
     board.then((pictures) => { there = pictures; draw(finished); }, () => {});
-    return { answer: done, show: (found, complete) => { list = found; if (first && list.length) { ticked.add(list[0]); first = false; } draw(complete); } };
+    return { answer, show: (found, complete) => { list = found; if (first && list.length) { ticked.add(list[0]); first = false; } draw(complete); } };
   }
 
   // ---- The toolbar button and the right-click menu

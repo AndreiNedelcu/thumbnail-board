@@ -1,24 +1,40 @@
 -- Capture: saving the chosen pictures of a video, acting on its variants, and the light copies.
--- tb_videos is only written through its own functions.
+-- tb_videos is only written through its own functions, but for one thing: opening again what he saves by hand.
 
 -- YouTube gives Chrome some thumbnails as AVIF, and we keep the bytes he saw.
 update storage.buckets set allowed_mime_types = allowed_mime_types || '{image/avif}'
   where id = 'thumbnails' and not 'image/avif' = any(allowed_mime_types);
 
--- Puts the pictures he chose for one video on the board, all or nothing.
+-- What a video was, whole, before he saved it again: refused, or deleted with its tags and its picture.
+create table public.tb2_reopened (
+  video_id text not null references public.tb_videos(id),
+  was jsonb not null,
+  at timestamptz not null default clock_timestamp(),
+  primary key (video_id, at)
+);
+alter table public.tb2_reopened enable row level security;
+revoke all on public.tb2_reopened from anon, authenticated;
+grant all on public.tb2_reopened to service_role;
+
+-- Puts the pictures he chose for one video on the board, all or nothing. Only for what he saves by hand.
 -- pictures: [{ hash, width, height, url, main }]. A picture already on the board is told in `existed` and never added
--- twice. The first new one is the video's own if it has none yet; the rest are variants, each a separate reference.
-create function public.tb2_capture(vid text, info jsonb, pictures jsonb) returns jsonb
+-- twice. The first new one is the video's own if it has none on the board; the rest are variants, each a separate reference.
+-- A rejected video comes back; one he deleted only with `restore`, and without it the answer is refused: "deleted".
+create function public.tb2_capture(vid text, info jsonb, pictures jsonb, restore boolean default false) returns jsonb
 language plpgsql set search_path = public as $$
 declare
   video tb_videos; picture jsonb; patch jsonb; found_id text; free boolean;
   added text[] := '{}'; existed text[] := '{}';
 begin
   perform pg_advisory_xact_lock(hashtext('tb2_capture'), hashtext(vid));
-  select * into video from tb_videos where id = vid;
-  if video.deleted_at is not null or video.status = 'rejected' then
-    return jsonb_build_object('ok', true, 'added', '[]'::jsonb, 'existed', '[]'::jsonb,
-      'refused', case when video.deleted_at is not null then 'deleted' else 'rejected' end);
+  select * into video from tb_videos where id = vid for update;
+  if (video.deleted_at is not null or video.status = 'rejected')
+    and exists (select from jsonb_array_elements(pictures) p where not exists (select from tb2_board b where b.hash = p->>'hash')) then
+    if video.deleted_at is not null and not coalesce(restore, false) then
+      return jsonb_build_object('ok', true, 'added', '[]'::jsonb, 'existed', '[]'::jsonb, 'refused', 'deleted');
+    end if;
+    insert into tb2_reopened(video_id, was) values (vid, to_jsonb(video));
+    update tb_videos set status = 'inbox', deleted_at = null, updated_at = now() where id = vid returning * into video;
   end if;
   insert into tb2_images(hash, width, height)
     select p->>'hash', (p->>'width')::integer, (p->>'height')::integer from jsonb_array_elements(pictures) p on conflict do nothing;
@@ -105,5 +121,5 @@ begin
   return found;
 end $$;
 
-revoke execute on function public.tb2_capture(text,jsonb,jsonb), public.tb2_captured(text), public.tb2_change_variants(text[],jsonb), public.tb2_without_light(), public.tb2_light(text) from public, anon, authenticated;
-grant execute on function public.tb2_capture(text,jsonb,jsonb), public.tb2_captured(text), public.tb2_change_variants(text[],jsonb), public.tb2_without_light(), public.tb2_light(text) to service_role;
+revoke execute on function public.tb2_capture(text,jsonb,jsonb,boolean), public.tb2_captured(text), public.tb2_change_variants(text[],jsonb), public.tb2_without_light(), public.tb2_light(text) from public, anon, authenticated;
+grant execute on function public.tb2_capture(text,jsonb,jsonb,boolean), public.tb2_captured(text), public.tb2_change_variants(text[],jsonb), public.tb2_without_light(), public.tb2_light(text) to service_role;
