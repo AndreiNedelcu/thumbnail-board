@@ -35,9 +35,10 @@ export function sharpen(img, x) {
 export function rest() { for (const next of sharpening.values()) next.removeAttribute('src'); sharpening.clear(); }
 /** The large one: what is already here at once, and the original over it. */
 export function large(x) {
-  const img = picture(x, 640, { high: true }); img.draggable = true; look(x);
-  if (x.l) better(img, original(x));
-  return img;
+  const small = x.l && had.get(x.h) === 320, img = picture(x, small ? 320 : 640, { high: true }); img.draggable = true; look(x); if (!x.l) return img;
+  let now = img, whole = false; // the small one of the wall, then the medium one, then the original: whichever comes, never one step back
+  const over = (src, last, first) => { const next = new Image(); next.alt = img.alt; next.draggable = true; next.fetchPriority = first; next.src = src; next.decode().then(() => { if (whole || !now.parentNode) return; now.replaceWith(next); now = next; whole = last; if (!last) had.set(x.h, 640); }, () => {}); };
+  if (small) over(light(x, 640), false, 'high'); over(original(x), true, 'low'); return img;
 }
 /** What the original really is: all are kept as .jpg, but YouTube gives some as WebP or AVIF, and a file with the wrong ending does not open. */
 const kinds = new Map(), mouse = matchMedia('(hover:hover)');

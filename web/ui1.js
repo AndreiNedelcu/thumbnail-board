@@ -22,7 +22,7 @@ export class Wall extends Top {
   }
   arrive() { scrollTo(0, this.aim = 0); }
   compose({ id, shot, about, near }) {
-    const side = (way) => { const box = h(`div.wing${way < 0 ? '.l' : '.r'}`), fill = () => { const o = this.beside(way); if (o) box.replaceChildren(h('div.t', { style: `background:#${this.get(o).k || '1a1a1c'}` }, picture(this.get(o), 640), h('button.open', { 'aria-label': way < 0 ? 'Previous' : 'Next', onclick: () => this.slide(way) })), btn(way < 0 ? 'left' : 'right', way < 0 ? 'Previous' : 'Next', () => this.slide(way), '.turn')); }; queueMicrotask(fill); if (!this.ring.length) (this.s.trail.at(-2) ? board.similar(this.s.trail.at(-2)) : board.complete()).then(fill, () => {}); return box; };
+    const side = (way) => { const box = h(`div.wing${way < 0 ? '.l' : '.r'}`), fill = () => { const o = this.beside(way); if (o) box.replaceChildren(h('div.t', { 'data-pic': o, draggable: !this.phone && 'true', style: `background:#${this.get(o).k || '1a1a1c'}` }, picture(this.get(o), 640), h('button.open', { 'aria-label': way < 0 ? 'Previous' : 'Next', onclick: () => this.slide(way) })), btn(way < 0 ? 'left' : 'right', way < 0 ? 'Previous' : 'Next', () => this.slide(way), '.turn')); }; queueMicrotask(fill); if (!this.ring.length) (this.s.trail.at(-2) ? board.similar(this.s.trail.at(-2)) : board.complete()).then(fill, () => {}); return box; };
     return [h('div.stage', {}, side(-1), shot, side(1)), about, near];
   }
   about(id, known) {
