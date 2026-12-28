@@ -1,11 +1,12 @@
 // Capture: what he saves from YouTube, what he does with it by hand, and the light copies of the pictures.
-import { jpegDimensions } from '../_shared/assets.mjs';
+import { jpegDimensions, youtubeMetadata } from '../_shared/assets.mjs';
 import { Problem } from './router.mjs';
 
 const VIDEO = /^[\w-]{11}$/, VARIANT = /^[\w-]{11}\.[0-9a-f]{8}$/, HASH = /^[0-9a-f]{64}$/, TAG = /^[a-z0-9][a-z0-9-]{0,59}$/;
 const DETAILS = ['title', 'channel', 'channelId', 'channelHandle', 'channelUrl', 'views'];
 const MAX_BYTES = 5_242_880; // the bucket's own limit
 const MAX_PICTURES = 6;
+const LINK = /(?:^|\s)https?:\/\/(?:(?:www\.|m\.|music\.)?youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{11})(?![\w-])/i;
 
 function bytesFrom(data) {
   let text;
@@ -48,12 +49,12 @@ export function inspect(bytes) {
   return end > bytes.length - 64 && bytes[end - 1] === 0xff ? as('image/jpeg', jpegDimensions(bytes)) : null;
 }
 
-async function pictureFrom({ data, main }) {
-  const bytes = bytesFrom(data), size = inspect(bytes);
+async function pictureFrom(bytes, main) {
+  const size = inspect(bytes);
   if (!size) throw new Problem(400, 'Send whole JPEG, WebP or AVIF pictures');
   if (size.width < 160 || size.height < 90 || size.width > 4096 || size.height > 4096) throw new Problem(400, 'The picture is too small or too big');
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return { bytes, ...size, main: main === true, hash: Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('') };
+  return { bytes, ...size, main, hash: Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('') };
 }
 
 async function put(store, fetcher, path, type, bytes) {
@@ -65,10 +66,42 @@ async function put(store, fetcher, path, type, bytes) {
   return `${store.url}/storage/v1/object/public/thumbnails/${path}`;
 }
 
+/** The largest picture YouTube shows everybody. Only the id comes from outside: the address is always YouTube's. */
+async function publicPicture(id, fetcher) {
+  for (const name of ['maxresdefault', 'hq720', 'sddefault', 'hqdefault']) {
+    let bytes;
+    try {
+      const response = await fetcher(`https://i.ytimg.com/vi/${id}/${name}.jpg`, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+      if (response.status === 404) continue; // it does not have that size
+      if (!response.ok) throw new Error(`${name}: ${response.status}`);
+      bytes = new Uint8Array(await response.arrayBuffer());
+    } catch (error) { console.error('YouTube', error); throw new Problem(502, 'YouTube did not answer. Try again'); }
+    if (bytes.length > MAX_BYTES) throw new Problem(413, 'The picture is over 5 MB');
+    return pictureFrom(bytes, true);
+  }
+  throw new Problem(404, 'YouTube has no such video');
+}
+
+/** From the phone: only a link. `msg` is what the phone shows. */
+async function captureLink({ body, store, fetcher }) {
+  const id = VIDEO.test(body.video) ? body.video : LINK.exec(body.video)?.[1];
+  if (!id) throw new Problem(400, 'That is not a YouTube video');
+  // He sent a video, not a picture: with one of its pictures on the board there is nothing to add.
+  const { pictures } = await store.rpc('tb2_captured', { vid: id });
+  if (pictures.length) return { ok: true, added: [], existed: pictures.map((p) => p.id), msg: 'Already on the board' };
+  const [picture, details] = await Promise.all([publicPicture(id, fetcher), youtubeMetadata(id, fetcher).catch(() => ({}))]);
+  const answer = await keep({ ...details, ...body, video: id }, [picture], store, fetcher);
+  return { ...answer, msg: answer.refused ? 'You deleted it' : answer.added.length ? 'Saved' : 'Already on the board' };
+}
+
 async function capture({ body, store, fetcher }) {
+  if (body.images === undefined) return captureLink({ body: { ...body, video: String(body.video ?? '') }, store, fetcher });
   if (!VIDEO.test(body.video || '')) throw new Problem(400, 'Which video?');
   if (!Array.isArray(body.images) || !body.images.length || body.images.length > MAX_PICTURES) throw new Problem(400, `Send 1 to ${MAX_PICTURES} pictures`);
-  const sent = await Promise.all(body.images.map((image) => pictureFrom(image || {})));
+  return keep(body, await Promise.all(body.images.map((image) => pictureFrom(bytesFrom(image?.data), image?.main === true))), store, fetcher);
+}
+
+async function keep(body, sent, store, fetcher) {
   const pictures = sent.sort((a, b) => b.main - a.main).filter((p, i) => sent.findIndex((q) => q.hash === p.hash) === i);
   const info = Object.fromEntries(DETAILS.filter((k) => typeof body[k] === 'string' && body[k].trim()).map((k) => [k, body[k].trim().slice(0, 1000)]));
   // Our own copy goes first. Its name is its content, so sending it twice changes nothing. Every original is `<hash>.jpg`:
@@ -112,8 +145,25 @@ async function tags({ body, store }) {
 async function remove({ body, store }) {
   const { videos, variants } = split(body.ids);
   const gone = variants.length ? await store.rpc('tb2_change_variants', { ids: variants, change: { deleted: true } }) : [];
-  if (videos.length) gone.push(...(await store.delete(videos)).deletedIds);
+  if (videos.length) gone.push(...(await store.rpc('tb2_delete', { ids: videos })).deletedIds);
   return { ok: true, deleted: gone };
+}
+
+async function inStorage(store, fetcher, hash) {
+  if (!store.url) return true; // a local board has no Storage
+  const { ok, status } = await fetcher(`${store.url}/storage/v1/object/public/thumbnails/${hash}.jpg`, { method: 'HEAD', signal: AbortSignal.timeout(10000) });
+  if (!ok && status !== 400 && status !== 404) throw new Problem(502, 'Storage did not answer');
+  return ok;
+}
+
+/** `missing`: deleted ones that stay so, because their picture no longer exists. */
+async function restore({ body, store, fetcher }) {
+  split(body.ids);
+  if (body.ids.length > 100) throw new Problem(400, 'Up to 100 at a time');
+  const gone = (await store.rpc('tb2_deleted', {})).filter(({ id }) => body.ids.includes(id));
+  const there = await Promise.all(gone.map(({ h }) => Boolean(h) && inStorage(store, fetcher, h)));
+  const ids = (kept) => gone.filter((_, i) => there[i] === kept).map(({ id }) => id);
+  return { ok: true, restored: await store.rpc('tb2_restore', { ids: ids(true) }), missing: ids(false) };
 }
 
 async function captured({ url, store }) {
@@ -139,6 +189,8 @@ export const routes = {
   'GET /captured': captured,
   'POST /save': save,
   'POST /delete': remove,
+  'GET /deleted': { owner: true, run: async ({ store }) => ({ items: (await store.rpc('tb2_deleted', {})).filter(({ h }) => h) }) },
+  'POST /restore': restore,
   'POST /tags': tags,
   'GET /light': { owner: true, run: async ({ store }) => ({ hashes: await store.rpc('tb2_without_light', {}) }) },
   'POST /light': light,
