@@ -8,7 +8,7 @@ import { START } from './steps.js';
 import { h, ico, btn, sideways } from './parts.js';
 import { picture, large, light } from './pictures.js';
 
-const GAP = 4, BAR = 92;
+const BAR = 92;
 const columns = (w) => (w <= 760 ? 2 : w < 900 ? 3 : w < 1360 ? 4 : w < 1800 ? 5 : w < 2300 ? 6 : 8);
 
 export class Wall extends App {
@@ -57,7 +57,7 @@ export class Wall extends App {
     if (this.s.view === 'inbox') return this.paintBar(); const had = this.focused, a = scrollY > 40 ? this.grid.anchor : null; this.showing = null; this.draw(a ? undefined : scrollY);
     const now = a && this.$(`.block .t[data-id="${a.id}"]`)?.getBoundingClientRect().top, p = a && !(Math.abs(now - a.off) < 1) && this.grid.place(a.id); if (p) { scrollTo(0, p.y - a.off); this.grid.now(); } this.focus(had);
   }
-  resized() { if (this.s.view === 'inbox') this.draw(); else if (this.columns !== this.grid.columns) { this.pool.clear(); this.renew(); } }
+  resized() { if (this.s.view === 'inbox') { if (this.phone || !this.$('.sheet > .t')) this.draw(); else this.root.style.setProperty('--n', this.columns); } else if (this.columns !== this.grid.columns) { this.pool.clear(); this.renew(); } }
   moved() { this.grid.now(); }
   loading() { this.wall.hidden = this.s.view === 'inbox'; this.root.style.setProperty('--n', this.columns); this.$('.none')?.remove(); this.grid.show(Array(60).fill(null), this.columns); this.paintBar(); }
   none(text, label, fn) { this.$('.none')?.remove(); if (!board.all().length) this.grid.show([], this.columns); this.wall.append(this.empty(text, label, fn)); }
@@ -74,8 +74,8 @@ export class Wall extends App {
     this.root.insertBefore(h('div.one', { role: 'dialog', 'aria-label': this.get(id).t }, view, h('aside.scroll', {}, this.record(id, (v) => this.go({ one: v }, true), !same && h('button.b', { onclick: () => this.open(id) }, 'Similar')))), this.bar);
   }
   slide(way) {
-    const alone = this.$('.solo')?.dataset.pic, ids = this.s.view === 'inbox' ? this.page : [this.top, ...this.grid.ids].filter(Boolean), next = ids[ids.indexOf(alone || this.s.one) + way]; if (!next) return;
-    if (this.s.one) this.go({ one: next }, true); if (alone) this.solo(next);
+    const alone = this.$('.solo')?.dataset.pic, ids = this.s.view === 'inbox' ? inbox.queue() : [this.top, ...this.grid.ids].filter(Boolean), next = ids[ids.indexOf(alone || this.s.one) + way]; if (!next) return;
+    if (this.s.one) this.go({ one: next }, true); if (alone) { this.solo(next); if (this.s.view === 'inbox' && !this.phone) { this.saw(next); this.$(`.sheet .t[data-id="${next}"]`)?.scrollIntoView({ block: 'nearest' }); } }
   }
 
   // ---------- the bar ----------
@@ -110,14 +110,19 @@ export class Wall extends App {
 
   // ---------- the inbox ----------
   sheet() {
-    const q = inbox.queue(), box = h('main.sheet'); this.root.insertBefore(box, this.bar); this.page = q; this.sort.dataset.on = '';
+    const q = inbox.queue(), box = h('main.sheet'); this.eye?.disconnect(); this.root.insertBefore(box, this.bar); this.page = []; this.sort.dataset.on = '';
     if (!q.length) { if (inbox.ready) box.append(this.empty('Inbox empty', 'All thumbnails', () => this.home())); return; }
     if (this.phone) {
       const x = this.get(q[0]); this.page = q.slice(0, 1); inbox.see(this.page);
       return box.append(this.single(q[0]), h('div.what', {}, h('h2', {}, x.t), h('p', {}, x.c)), h('div.next', {}, q.slice(1, 16).map((id) => h('div.t', { 'data-id': id }, picture(this.get(id), 320), h('button.open', { 'aria-label': this.get(id).t })))));
     }
-    const [n, rows, w] = this.fit(innerWidth - 2 * GAP, innerHeight - BAR, [280, 420], GAP), size = n * rows; this.page = q.slice(0, size); inbox.see(this.page);
-    box.style.gridTemplateColumns = `repeat(${n},${w}px)`; box.append(...this.page.map((id) => this.choice(id, w))); this.marks();
-    q.slice(size, size * 2).forEach((id) => { new Image().src = light(this.get(id), w * devicePixelRatio > 340 ? 640 : 320); }); // the next screenful, ready
+    this.page = q.filter((id) => this.yes.has(id)); const waiting = new Map(); // half a second in front of him, and he has seen it
+    this.eye = new IntersectionObserver((all) => { for (const { target, isIntersecting } of all) { const id = target.dataset.id; clearTimeout(waiting.get(id)); if (isIntersecting) waiting.set(id, setTimeout(() => target.isConnected && this.saw(id), 500)); } }, { root: box, threshold: 0.6, rootMargin: `0px 0px -${BAR}px` });
+    this.arrived(); for (const t of box.children) { const r = t.getBoundingClientRect(); if (r.top + r.height * 0.6 > innerHeight - BAR) break; this.saw(t.dataset.id); } this.marks();
+  }
+  /** What is in the inbox and not yet on the page goes behind. */
+  arrived() {
+    const box = this.$('.sheet'), here = new Set([...box.children].map((t) => t.dataset.id)); if (this.phone) return this.count();
+    for (const id of inbox.queue()) if (!here.has(id)) { const t = this.choice(id, 420, here.size); here.add(id); box.append(t); this.eye.observe(t); } this.count();
   }
 }

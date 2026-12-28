@@ -15,7 +15,7 @@
 .sorting .title{flex:1;padding-left:4px;font-weight:600}.sorting .title span{color:var(--text-2);font-weight:400;margin-left:6px;font-variant-numeric:tabular-nums}.sorting .b.go{min-width:148px}
 .bar.busy .in,.bar.open .in{display:flex}
 
-.sheet{position:fixed;inset:0;padding:var(--gap) var(--gap) 88px;display:grid;gap:var(--gap);place-content:center;animation:in var(--quick)}
+.sheet{position:fixed;inset:0;padding:var(--gap) var(--gap) 92px;scroll-padding:var(--gap) 0 92px;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));grid-auto-rows:max-content;align-content:start;align-items:start;gap:var(--gap);overflow-y:auto;overscroll-behavior:contain;animation:in var(--quick)}
 .one{position:fixed;inset:0;z-index:20;display:grid;grid-template-columns:minmax(0,1fr) 360px;background:var(--bg);animation:in var(--quick)}
 .view{position:relative;display:grid;place-items:center;padding:4px 4px 88px;overflow:hidden;cursor:zoom-in}.view img{width:100%;max-height:100%;aspect-ratio:16/9;object-fit:contain;border-radius:6px}
 .one aside{padding:20px 20px 32px;background:var(--area);border-left:1px solid var(--line-2)}.one~.bar{left:calc(50% - 180px);width:min(560px,100% - 392px)}.one~.toast{left:calc(50% - 180px)}
@@ -30,6 +30,6 @@
 .more{padding:12px 8px 16px}.sws{display:grid;grid-template-columns:repeat(5,1fr);gap:12px 8px;justify-items:center}.ideas{grid-template-columns:1fr 1fr}
 .sorting .title{display:flex;padding:0;flex:none;margin-right:auto;font-size:0}.sorting .title span{font-size:16px;line-height:24px;margin:0;color:var(--text)}.sorting .b.go{min-width:0}
 .bar.first:not(.open){bottom:calc(max(16px,env(safe-area-inset-bottom)) + 100dvh - 100svh)}.bar.first~.toast{bottom:calc(88px + env(safe-area-inset-bottom) + 100dvh - 100svh)} /* at the top of a page Safari has its own bar out, and does not always say so */
-.sheet{display:block;place-content:normal;padding:4px 4px calc(104px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}.what{padding:16px 12px 24px}.next{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.sheet{display:block;padding:4px 4px calc(104px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}.what{padding:16px 12px 24px}.next{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 .one{display:block;overflow-y:auto;overscroll-behavior:contain}.one,.one~.bar{left:0}.one~.bar{left:50%;width:calc(100% - 24px)}.one~.toast{left:50%}.view{padding:4px;cursor:auto;touch-action:pan-y}.one aside{overflow:visible;padding:16px 16px calc(112px + env(safe-area-inset-bottom));background:none;border:0}
 }

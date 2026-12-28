@@ -119,8 +119,8 @@ test('the same picture twice is one candidate', async () => {
 
 test('best first and varied: two of a channel, one of each look, then what he left undecided', () => {
   const o = (id, channel_id, near = [], seen = false) => ({ id, channel_id, near, seen });
-  assert.deepEqual(choose([o('a', 1), o('b', 1), o('c', 1), o('d', 2, ['a']), o('e', 3, [], true), o('f', 4)]).map((x) => x.id), ['a', 'b', 'f', 'e']);
-  assert.equal(choose(Array.from({ length: 90 }, (_, n) => o(n, n))).length, 40);
+  assert.deepEqual(choose([o('a', 1), o('b', 1), o('c', 1), o('d', 2, ['a']), o('e', 3, [], true), o('f', 4)]).map((x) => x.id), ['a', 'b', 'f', 'c', 'd', 'e']);
+  assert.equal(choose(Array.from({ length: 90 }, (_, n) => o(n, n >> 3))).length, 90); // all of them, the first of each channel first
 });
 
 test('the ranking decides the order; until then the channel he keeps from goes first; old ones lose weight', async () => {
