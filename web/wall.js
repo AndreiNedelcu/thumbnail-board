@@ -12,8 +12,8 @@ const BAR = 92;
 const columns = (w) => (w <= 760 ? 2 : w < 900 ? 3 : w < 1360 ? 4 : w < 1800 ? 5 : w < 2300 ? 6 : 8);
 
 export class Wall extends App {
-  turn = 0;
   build() {
+    this.turn = 0; // here: App draws before the fields of this class would be set
     this.grid = new Grid((id) => this.tile(id)); this.grid.still = () => this.sharp(); this.front = h('div.front'); this.wall = h('main.wall', {}, this.front, this.grid.el);
     this.wall.addEventListener('load', () => this.sharp(), true);
     this.input = h('input', { type: 'search', 'aria-label': 'Search', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'search', onfocus: () => this.ask(), oninput: () => { this.more.hidden = !!this.input.value; this.typing(this.input.value); } });
