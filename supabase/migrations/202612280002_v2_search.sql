@@ -168,20 +168,22 @@ begin
     select a.n as a, b.n as b, tb2_pair(s, t) as key from unit a join unit b on b.n > a.n and b.n <= a.n + 2
       cross join lateral jsonb_array_elements_text(a.v->'ideas') s cross join lateral jsonb_array_elements_text(b.v->'ideas') t where s <> t),
   joined as (select p.a, p.b, x.item_id, max(x.weight) as w from pairs p join tb2_index x on x.key = p.key group by 1, 2, 3),
-  bound as (select j.n, j.item_id, max(j.w) as w from (select a as n, item_id, w from joined union all select b, item_id, w from joined) j group by 1, 2),
-  known as (select u.n from unit u where exists (select 1 from joined j where j.a = u.n or j.b = u.n)),
-  each as (
-    select unit.n, i.item_id, greatest(b.w, s.w * case when k.n is null then 1 else .45 end) as w
-    from unit cross join (select distinct item_id from single union select item_id from bound) i
-    left join single s on s.n = unit.n and s.item_id = i.item_id left join bound b on b.n = unit.n and b.item_id = i.item_id left join known k on k.n = unit.n),
-  words as (select e.item_id, exp(avg(ln(greatest(coalesce(e.w, 0), .03)))) as w from each e group by 1),
+  -- Two that somebody has already seen together count as one thing more to find: apart, they answer by half.
+  parts as (
+    select u.n as part, i.item_id, greatest(s.w, max(j.w)) as w
+    from unit u cross join (select distinct item_id from single union select item_id from joined) i
+    left join single s on s.n = u.n and s.item_id = i.item_id left join joined j on j.item_id = i.item_id and u.n in (j.a, j.b) group by u.n, i.item_id, s.w
+    union all
+    select 100 + k.a, i.item_id, coalesce(j.w, .3) from (select distinct a, b from joined where b = a + 1) k cross join (select distinct item_id from single union select item_id from joined) i
+    left join joined j on j.a = k.a and j.b = k.b and j.item_id = i.item_id),
+  words as (select p.item_id, exp(avg(ln(greatest(coalesce(p.w, 0), .03)))) as w from parts p group by 1),
   seen as (select r.item_id, case when target is null then 0 else -(r.look <#> target) end as s from tb2_records r),
   looks as (select v.item_id, (v.s - avg(v.s) over ()) / nullif(stddev_pop(v.s) over (), 0) as z from seen v),
   total as (
     select b.id, b.position, coalesce(w.w, 0) as w, coalesce(l.z, 0) as z, coalesce(w.w, 0) + .3 * least(1, greatest(0, (coalesce(l.z, 0) - .5) / 4)) as s
     from tb2_board b left join words w on w.item_id = b.id left join looks l on l.item_id = b.id)
   select t.id, t.s::real from total t
-  where (t.w >= .3 or t.z >= 3.5) and t.s >= .5 * (select max(m.s) from total m)
+  where (t.w >= .3 or t.z >= 3.5) and t.s >= .62 * (select max(m.s) from total m)
   order by t.s desc, t.position desc limit least(greatest(max_results, 1), 500);
 end $$;
 

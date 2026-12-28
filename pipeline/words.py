@@ -103,10 +103,12 @@ MARK = {"arrow": "arrow", "circle": "circle", "underline": "underline", "highlig
 
 
 def evidence(item, measure, record, lex):
-    out = {}; known = record is not None; record = record or BLANK; seen, read, find = record["seen"], record["read"], record["search"]
+    out, graded = {}, {}; known = record is not None; record = record or BLANK; seen, read, find = record["seen"], record["read"], record["search"]
 
     def add(key, w):
         if w >= .1 and w > out.get(key, 0): out[key] = round(min(1, w), 2)
+
+    def grade(key, w): graded[key] = max(w, graded.get(key, 0))            # measured, or judged from 0 to 4: it counts more than a mention
 
     def phrase(text, lang, w, bind=None):
         """Its ideas, and the pairs that go together in it."""
@@ -177,6 +179,13 @@ def evidence(item, measure, record, lex):
             if t["backing"] == "solid_box": add("box", .6 * size); add(pair("box", "text"), size)
             if t["backing"] == "highlight": add(pair("highlight", "text"), size)
         if t["role"] == "logo": add("logo", .8)
+    # Somebody who points, points at the text when that is where it is.
+    for n, p in enumerate(people["main"]):
+        got = lex.read(p["en"])
+        if "point" in got and "camera" not in got:
+            way = {"top" if t == "up" else t for t in got} & set(PLACES)
+            there = {side for t in seen["text"] if t["share"] >= 3 and t["role"] != "background" for side, places in PLACES.items() if t["position"] in places}
+            add(pair("point", "text"), (.85 if way & there else .3 if way or not there else .55) * (1, .85, .7)[n])
     for b in boxes:
         if b[1] >= .5:
             for x in fold(b[0]).split():
@@ -184,8 +193,8 @@ def evidence(item, measure, record, lex):
     add("text", .35 + .65 * ramp(area, .01, .12) if big else .3 if seen["text"] else 0)
     if not boxes and not seen["text"]: add(pair("none", "text"), 1)
     elif area < .004: add(pair("none", "text"), .5)
-    add(pair("big", "text"), .45 * ramp(tall, .12, .36) + .55 * ramp(area, .08, .36))
-    if big and tall < .1: add(pair("small", "text"), .8)
+    grade(pair("big", "text"), .45 * ramp(tall, .12, .36) + .55 * ramp(area, .08, .36))
+    grade(pair("small", "text"), .8 if big and tall < .1 else 0)
 
     # Colour and background, by area
     P = measure["palette"]; share = {c: share_of(c, P) for c in COLOURS}
@@ -196,10 +205,10 @@ def evidence(item, measure, record, lex):
     for c in {t for l in ("es", "en") for t in lex.read(back[l]) if t in COLOURS}:
         out.pop(pair("background", c), None)
         add(pair("background", c), (1 if flat else .7) * (.25 + .75 * ramp(share[c], .05, .3)))
-    grey = sum(w for L, a, b, w in P if np.hypot(a, b) < 9); add("black and white", ramp(grey, .88, .99))
-    vivid = {c for c in ("red", "orange", "yellow", "green", "blue", "purple", "pink") if share[c] >= .05}; add("colorful", (0, 0, 0, .6, .85, 1, 1, 1)[len(vivid)])
+    grey = sum(w * (1 - ramp(np.hypot(a, b), 4, 10)) for L, a, b, w in P); grade("black and white", ramp(grey, .85, .97))
+    vivid = {c for c in ("red", "orange", "yellow", "green", "blue", "purple", "pink") if share[c] >= .05}; grade("colorful", (0, 0, 0, .6, .85, 1, 1, 1)[len(vivid)])
     level = sum(L * w for L, a, b, w in P)
-    add("dark", ramp(-level, -38, -12)); add("light", ramp(level, 62, 88))
+    grade("dark", ramp(-level, -38, -12)); grade("light", ramp(level, 62, 88))
     add(pair("background", "dark"), (1, .75, 0, 0, 0)[back["brightness"]]); add(pair("background", "light"), (0, 0, 0, .75, 1)[back["brightness"]])
     if back["type"] == "blurred": add("blur", .7); add(pair("background", "blur"), 1)
     if back["type"] == "gradient": add("gradient", .8); add(pair("background", "gradient"), 1)
@@ -215,12 +224,13 @@ def evidence(item, measure, record, lex):
     if L["type"] == "lineup": add("line", .8)
     if L["empty_space"] >= 3: add(pair("big", "space"), .8)
     g = {**dict.fromkeys(("photo", "photo_montage", "illustration", "render_3d", "handdrawn", "interface", "minimal", "collage", "meme", "cinematic"), 0), **{k: GRADE[v] for k, v in read["style"].items()}}
-    add("illustration", max(g["illustration"], .5 * g["handdrawn"])); add("hand drawn", g["handdrawn"]); add("drawing", max(g["handdrawn"], .75 * g["illustration"])); add("cartoon", .5 * g["illustration"])
-    add("3d", g["render_3d"]); add("interface", g["interface"]); add("montage", .9 * g["photo_montage"]); add("photo", .8 * g["photo"]); add("collage", max(g["collage"], .9 * (L["type"] == "collage"))); add("meme", g["meme"]); add("cinematic", g["cinematic"])
+    if known:
+        grade("illustration", max(g["illustration"], .5 * g["handdrawn"])); grade("hand drawn", g["handdrawn"]); grade("drawing", max(g["handdrawn"], .75 * g["illustration"])); add("cartoon", .5 * g["illustration"])
+        grade("3d", g["render_3d"]); add("interface", g["interface"]); grade("montage", .9 * g["photo_montage"]); grade("photo", .8 * g["photo"]); grade("collage", max(g["collage"], .9 * (L["type"] == "collage"))); grade("meme", g["meme"]); grade("cinematic", g["cinematic"])
     if g["interface"] >= .5 and (back["type"] == "screen" or seen["dominant"]["what"] == "screen"): add("screenshot", g["interface"])
     # Minimal is what the eye finds, not a topic: hardly anything in it, a lot of air and few words.
     calm = .45 * g["minimal"] + .2 * ramp(L["empty_space"], 0, 3) + .2 * ramp(-L["density"], -3, -1) + .15 * ramp(-len(seen["objects"]) - len(seen["text"]), -7, -2)
-    add("minimal", calm if calm >= .6 and L["density"] <= 2 else 0)
+    grade("minimal", calm if calm >= .6 and L["density"] <= 2 else 0)
 
     # What it means
     for k, t in (("drama", "drama"), ("humor", "humor"), ("curiosity", "curiosity"), ("danger", "danger"), ("joy", "joy"), ("calm", "calm")): add(t, .85 * GRADE[read["mood"].get(k, 0)])
@@ -229,7 +239,7 @@ def evidence(item, measure, record, lex):
     if hook and hook[0] == "before and after": add("comparison", .85)
     both(read, .4, 0)
     for l in ("es", "en"):
-        for t in find[l]: phrase(t, l, .75)
+        for t in find[l]: phrase(t, l, .7)
 
     # The video itself: it answers, but after whatever is in the picture
     for text, w in ((item["title"], .3), (item["channel"], .5)):
@@ -237,4 +247,7 @@ def evidence(item, measure, record, lex):
             if lex.words.get(x) != "": add('"' + x, w)
         for x in lex.read(text):
             if x in lex.known and x not in SEEN: add(x, w)
+    for k, w in graded.items():
+        w = max(w, .6 * out.pop(k, 0))
+        if w >= .1: out[k] = round(min(1, w), 2)
     return out

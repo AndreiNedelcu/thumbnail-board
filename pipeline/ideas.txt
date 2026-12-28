@@ -18,7 +18,7 @@ dark: oscuro, oscura, oscuros, oscuras, oscuridad, darkness
 light: claro, clara, claros, claras, luminoso, luminosa, bright
 # The frame
 background: fondo, fondos, backgrounds, backdrop
-text: texto, textos, palabra, palabras, letra, letras, titular, texts, word, words, letter, letters, lettering, typography, tipografia, caption
+text: texto, textos, palabra, palabras, letra, letras, titular, titulares, titulo, titulos, frase, frases, rotulo, headline, headlines, title, titles, phrase, texts, word, words, letter, letters, lettering, typography, tipografia, caption
 none: sin, ningun, ninguna, without, no
 big: grande, grandes, gran, enorme, enormes, gigante, gigantes, gigantesco, gigantesca, large, huge, giant, enormous, oversized
 small: pequeno, pequena, pequenos, pequenas, diminuto, diminuta, tiny, little, miniature
