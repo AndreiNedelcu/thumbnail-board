@@ -113,7 +113,7 @@ export function deleted() {
   }
   return asked.get('bin');
 }
-export async function restore(id) { await mine('/restore', { ids: [id] }); bin.delete(id); gone.delete(id); }
+export async function restore(id) { const { missing } = await mine('/restore', { ids: [id] }); if (missing?.includes(id)) throw new Error('Its picture is gone'); bin.delete(id); gone.delete(id); }
 
 /** Everything in an order that depends only on the seed: Back finds the same one. */
 export function shuffled(seed) {
