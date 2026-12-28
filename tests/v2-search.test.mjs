@@ -124,7 +124,7 @@ test('sin, without, no and a minus take away what follows, up to the next thing'
   for (const [q, want] of [
     ['rojo sin flecha', 'red -arrow'], ['red without arrow', 'red -arrow'], ['rojo no flecha', 'red -arrow'], ['rojo -flecha', 'red -arrow'], ['rojo -flecha mujer', 'red -arrow woman'],
     ['mujer sin flecha roja', 'woman -arrow+red'], ['woman without red arrow', 'woman -arrow+red'], ['mujer sin flecha, rojo', 'woman -arrow red'], ['woman no arrow red man', 'woman -arrow red man'],
-    ['rojo sin flecha ni mujer', 'red -arrow -woman'], ['rojo sin flecha y con mujer', 'red -arrow woman'], ['sin flecha con mujer', '-arrow woman'], ['rojo sin flehca', 'red -arrow'], ['sin mujer', '-woman'],
+    ['rojo sin flecha ni mujer', 'red -arrow -woman'], ['rojo sin flecha y con mujer', 'red -arrow woman'], ['sin flecha con mujer', '-arrow woman'], ['rojo sin flehca', 'red -arrow'], ['sin mujer', '-woman'], ['flecha -roja mujer', 'arrow -arrow+red -red woman'],
     ['mujer sin texto', 'woman !none+text'], ['flecha sin persona', 'arrow !none+person'], ['sin cables', 'wireless'],
     ['no-code', 'none code'], ['top-down', 'top down'], ['flecha - rojo', 'arrow red'], ['-50% rojo', '50% red'], ['"no" rojo', '"no" red'], ['no', '"no"'], ['rojo sin', 'red'],
   ]) assert.equal(await read(q), want, q);

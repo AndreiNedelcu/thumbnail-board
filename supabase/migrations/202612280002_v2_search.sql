@@ -197,6 +197,7 @@ begin
         if gone = array['text'] or gone = array['person'] then
           out := out || jsonb_build_object('ideas', array['none+' || gone[1]], 'apart', true, 'must', true);
         elsif cardinality(gone) = 1 then
+          if noun < 0 and out->-1->'ideas'->>0 is not null then out := out || jsonb_build_object('not', array[tb2_pair(out->-1->'ideas'->>0, gone[1])]); end if;    -- "car -red": the red cars too
           out := out || jsonb_build_object('not', gone);
           if gone_word is not null then out := out || jsonb_build_object('not', array['"' || gone_word]); end if;
         else
