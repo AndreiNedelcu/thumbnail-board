@@ -1,8 +1,8 @@
-// The inbox: a few good thumbnails, best first. Only what he names is decided.
+// The inbox: the good thumbnails that wait for him, all of them, best first. Only what he names is decided.
 import { Problem } from './router.mjs';
 import { collect, tidy } from './inbox-collect.mjs';
 
-export const SIZE = 40, PER_CHANNEL = 2;
+export const PER_CHANNEL = 2;
 
 export const short = (n) => {
   if (n == null) return '';
@@ -10,15 +10,18 @@ export const short = (n) => {
   return n >= 1e6 ? cut(n / 1e6, 'M') : n >= 1000 ? cut(n / 1000, 'K') : String(n);
 };
 
-/** open: best first. The new ones, varied (two per channel, never the same look twice), then what he has seen and not decided. */
-export function choose(open, size = SIZE) {
-  const chosen = [], count = new Map(), taken = new Set();
-  for (const o of open) {
-    if (o.seen || chosen.length >= size) continue;
-    if ((count.get(o.channel_id) || 0) >= PER_CHANNEL || o.near.some((id) => taken.has(id))) continue;
-    chosen.push(o); taken.add(o.id); count.set(o.channel_id, (count.get(o.channel_id) || 0) + 1);
+/** open: best first. The new ones in rounds, each one varied (two per channel, never the same look twice), then what he has seen and not decided. */
+export function choose(open) {
+  const chosen = []; let left = open.filter((o) => !o.seen);
+  while (left.length) {
+    const count = new Map(), taken = new Set(), next = [];
+    for (const o of left) {
+      if ((count.get(o.channel_id) || 0) >= PER_CHANNEL || o.near.some((id) => taken.has(id))) { next.push(o); continue; }
+      chosen.push(o); taken.add(o.id); count.set(o.channel_id, (count.get(o.channel_id) || 0) + 1);
+    }
+    left = next;
   }
-  return [...chosen, ...open.filter((o) => o.seen).slice(0, size)];
+  return [...chosen, ...open.filter((o) => o.seen)];
 }
 
 function ids(value, name) {
