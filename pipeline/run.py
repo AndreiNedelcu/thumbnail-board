@@ -91,4 +91,7 @@ def words(store):
 
 if __name__ == "__main__":
     try: main()
-    except Exception as e: log("stopped:", type(e).__name__, str(e)[:300]); sys.exit(1)
+    except Exception as e:
+        t = e.__traceback__
+        while t.tb_next: t = t.tb_next
+        log("stopped:", type(e).__name__, str(e)[:300], f"({Path(t.tb_frame.f_code.co_filename).name}:{t.tb_lineno})"); sys.exit(1)

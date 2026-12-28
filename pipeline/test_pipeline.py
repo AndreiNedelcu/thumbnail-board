@@ -41,6 +41,9 @@ class Words(unittest.TestCase):
         self.assertEqual(k['"run'], 1); self.assertEqual(k['"vox'], .5); self.assertEqual(k['"who'] if '"who' in k else 0, 0)
         only = record(people={"count": 0, "main": []}); self.assertNotIn("woman", self.keys(only, title="Women"))
 
+    def test_a_learnt_word_without_group(self):
+        lex = words.Lexicon([("tuba", "tuba")], [("tuba", "")]); self.assertEqual(lex.wider["tuba"], [])
+
     def test_colour_is_area(self):
         self.assertAlmostEqual(words.share_of("red", MEASURE["palette"]), .6, 1)
         self.assertEqual(words.share_of("blue", MEASURE["palette"]), 0)

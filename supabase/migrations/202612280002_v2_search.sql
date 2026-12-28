@@ -151,7 +151,12 @@ language plpgsql stable set search_path = public, extensions as $$
 declare units jsonb := tb2_read(q); n integer := jsonb_array_length(units); target halfvec(256);
 begin
   if n = 0 then return; end if;
-  select avg(i.look) into target from jsonb_array_elements(units) u cross join lateral jsonb_array_elements_text(u->'ideas') t join tb2_ideas i on i.idea = t;
+  -- What it should look like: each thing, and twice each two that go together, when the Mac knows how that looks.
+  select avg(i.look) into target from (
+    select t as idea from jsonb_array_elements(units) u cross join lateral jsonb_array_elements_text(u->'ideas') t
+    union all select tb2_pair(s, t) from generate_series(0, n - 2) k cross join generate_series(1, 2)
+      cross join lateral jsonb_array_elements_text(units->k->'ideas') s cross join lateral jsonb_array_elements_text(units->(k + 1)->'ideas') t) w
+    join tb2_ideas i on i.idea = w.idea;
   return query
   with unit as (select u.n::integer as n, u.v from jsonb_array_elements(units) with ordinality u(v, n)),
   single as (

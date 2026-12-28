@@ -50,7 +50,7 @@ class Lexicon:
         core, self.wider = ideas(); self.core = set(core.values()) - {""}
         f = HERE / "lexicon.json"; more = json.load(open(f)) if f.exists() else {"words": {}, "wider": {}}
         self.words = {**dict(learnt), **more["words"], **core}; self.known = set(self.words.values()) - {""}
-        for idea, w in [*more["wider"].items(), *((i, w.split(",")) for i, w in wider)]:
+        for idea, w in [*more["wider"].items(), *((i, [x for x in w.split(",") if x]) for i, w in wider)]:
             if idea not in self.core: self.wider.setdefault(idea, w)
 
     def pieces(self, text):
@@ -166,7 +166,7 @@ def evidence(item, measure, record, lex):
             add('"' + x, w)
             if x.strip("$€%+#") != x: add('"' + x.strip("$€%+#"), w)
         for x in lex.read(t["literal"]):
-            if x and x not in SEEN: add(x, .55 * w)
+            if x and x not in SEEN: add(x, .45 * w)
         if t["role"] != "background" and t["share"] >= 2:
             size = .55 + .45 * ramp(t["share"], 2, 15)
             for side, places in PLACES.items():
@@ -182,7 +182,7 @@ def evidence(item, measure, record, lex):
     add("text", .35 + .65 * ramp(area, .01, .12) if big else .3 if seen["text"] else 0)
     if not boxes and not seen["text"]: add(pair("none", "text"), 1)
     elif area < .004: add(pair("none", "text"), .5)
-    add(pair("big", "text"), ramp(tall, .12, .3) * .5 + ramp(area, .06, .3) * .5)
+    add(pair("big", "text"), .45 * ramp(tall, .12, .36) + .55 * ramp(area, .08, .36))
     if big and tall < .1: add(pair("small", "text"), .8)
 
     # Colour and background, by area

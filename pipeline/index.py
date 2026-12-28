@@ -70,11 +70,41 @@ def build(store, ready, load, log=print):
     V = text_looks(store, {t for ts in texts.values() for t in ts}, load)
     centre = store.kept("centre", lambda: np.mean([V[t] for ts in texts.values() for t in ts], 0))
     ideas = {k: {"idea": k, "look": vector(np.mean([V[t] for t in ts], 0) - centre), "label": None, "rank": None} for k, ts in texts.items()}
-    for n, (k, label) in enumerate(offers(keys, book, lex)):
+    for n, (k, label) in enumerate(offers(keys, ready, lex)):
         if k in ideas: ideas[k].update(label=label, rank=n)
     words = [{"word": w, "idea": k, "seen": k in SEEN} for w, k in lex.words.items() if k in used or k == "" or k in lex.core]
     log(f"index: {len(records)} pictures, {sum(map(len, keys.values()))} keys, {len(ideas)} ideas, {len(words)} words")
     return records, list(ideas.values()), words
 
 
-def offers(keys, book, lex): return []
+# What the box can offer that is not a thing: how it is written there. Things take their name from the records.
+OFFER = {
+    "look": {"minimal": "minimalista", "illustration": "ilustración", "3d": "3D", "hand drawn": "dibujo a mano", "collage": "collage", "black and white": "blanco y negro", "screenshot": "captura de pantalla", "cinematic": "cinematográfico", "neon": "neón", "colorful": "colorido"},
+    "layout": {"split": "pantalla dividida", "before and after": "antes y después", "comparison": "comparación", "close up": "primer plano", "big+text": "texto grande", "none+text": "sin texto", "grid": "cuadrícula", "crowd": "multitud"},
+    "colour": {"background+" + c if "background" < c else c + "+background": "fondo " + n for c, n in (("yellow", "amarillo"), ("red", "rojo"), ("blue", "azul"), ("black", "negro"), ("white", "blanco"), ("green", "verde"), ("orange", "naranja"), ("purple", "morado"), ("pink", "rosa"))},
+    "mark": {"arrow+red": "flecha roja", "arrow": "flecha", "circle": "círculo", "crossed out": "tachado", "glow": "brillo", "highlight": "resaltado", "pixelated": "pixelado", "torn paper": "papel rasgado", "speech bubble": "bocadillo", "magnifying glass": "lupa"},
+    "person": {"person+surprise": "persona sorprendida", "person+point": "persona señalando", "camera+look": "mirando a cámara", "back": "de espaldas", "person+two": "dos personas", "doubt": "cara de duda", "laugh": "riendo"},
+}
+DULL = {"clothing", "clothes", "body", "body part", "furniture", "accessory", "accessories", "person", "color", "shape"}
+
+
+def offers(keys, ready, lex, size=40):
+    """[(idea, label)] to show when the search box opens: what this board has plenty of, taking turns between kinds."""
+    strong = Counter(k for e in keys.values() for k, w in e.items() if w >= .7 and k[0] != '"')
+    fits = lambda k: 10 <= strong[k] <= .3 * len(keys)
+    things, names = Counter(), defaultdict(Counter)
+    for _, _, r in ready:
+        for o in r["seen"]["objects"]:
+            t = [x for x in lex.read(o["es"]) if x]
+            if len(t) == 1 and o["weight"] >= 2:
+                names[t[0]][o["es"].lower().strip(" .")] += 1
+                if t[0] not in SEEN and not DULL & set(lex.wider.get(t[0], ())): things[t[0]] += 1
+    kinds = [[(k, names[k].most_common(1)[0][0]) for k, n in things.most_common() if fits(k) and n >= 5]]
+    kinds += [sorted(((k, l) for k, l in kind.items() if fits(k)), key=lambda x: -strong[x[0]]) for kind in OFFER.values()]
+    out, taken = [], set()
+    while any(kinds) and len(out) < size:
+        for n in (0, 1, 0, 2, 3, 0, 4, 5):
+            while kinds[n]:
+                k, label = kinds[n].pop(0)
+                if k not in taken: taken.add(k); out.append((k, label)); break
+    return out[:size]
