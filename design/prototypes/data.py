@@ -8,8 +8,6 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.request import Request, urlopen
 import numpy as np
 from PIL import Image
-from scipy.optimize import linear_sum_assignment
-from sklearn.manifold import TSNE
 
 LOCAL = '/Users/andreii/Developer/thumbnail-board/.local'; LAB = f'{LOCAL}/lab'; HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, LAB); from feats import mats                                                    # noqa: E402
@@ -82,13 +80,6 @@ def item(i):
 
 
 # ---------- the map of the third direction: neighbours look alike ----------
-def plane(sel, cols):
-    X = np.concatenate([np.sqrt(w) * (E[k][[ix[i] for i in sel]] / np.linalg.norm(E[k][[ix[i] for i in sel]], axis=1, keepdims=True).clip(1e-6)) for k, w in W.items()], 1)
-    P = TSNE(2, metric='cosine', perplexity=18, init='pca', random_state=4).fit_transform(X); P = (P - P.min(0)) / np.ptp(P, 0)
-    rows = -(-len(sel) // cols); G = np.array([[c, r] for r in range(rows) for c in range(cols)], float)[:len(sel)]
-    cost = ((P[:, None] * [cols - 1, rows - 1] - G[None]) ** 2).sum(2); a, b = linear_sum_assignment(cost); return {sel[i]: G[j].astype(int).tolist() for i, j in zip(a, b)}
-
-
 def webp(im, width, q):
     im = im.convert('RGB'); h = round(im.height * width / im.width)
     if im.width / im.height < 1.7:                          # old 4:3 copies come with black bands
@@ -105,8 +96,8 @@ def picture(i): return Image.open(f"{LOCAL}/asset-backup/images/{V[i]['data']['i
 
 
 def main():
-    items = [item(i) for i in pick]; at = plane(pick, 15)
-    for x in items: x['sim'] = [ids[j] for j in similar(ix[x['id']], chosen, 40, per_channel=3)]; x['xy'] = at[x['id']]
+    items = [item(i) for i in sorted(pick, key=lambda i: -V[i]['position'])]   # newest first, as the home
+    for x in items: x['sim'] = [ids[j] for j in similar(ix[x['id']], chosen, 40, per_channel=3)]
     box = [item(i) for i in inbox]
     for x in box: x['sim'] = [ids[j] for j in similar(ix[x['id']], chosen, 24)]; x['o'] = round(V[x['id']]['data'].get('outlierScore', 0), 1)
     if '--records' not in sys.argv:

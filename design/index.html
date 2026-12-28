@@ -2,7 +2,7 @@
 <title>Thumbnail Board, tres direcciones</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="claude:search" content="Three working prototypes of a thumbnail reference board, to use and compare: a wall, a side by side view and a map. Switch direction, screen and device, see the three at once, and pick a logo. Dark, dense, full of pictures.">
+<meta name="claude:search" content="Three working prototypes of a thumbnail reference board, to use and compare: a wall, a side by side view and one that opens in place. Switch direction, screen and device, see the three at once, and pick a logo. Dark, dense, full of pictures.">
 <style>
 :root{color-scheme:dark;--bg:#09090a;--area:#161617;--fill-1:#1a1a1c;--fill-3:#2a2a2c;--fill-4:#3a3a3d;--line:#2b2b2e;--text:#fff;--text-2:#e3e4e6;--text-3:#959597}
 *{box-sizing:border-box;min-width:0}html,body{height:100%}
@@ -39,10 +39,10 @@ button:focus-visible,a:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 <script src="prototypes/core.js"></script>
 <script src="prototypes/wall.js"></script>
 <script src="prototypes/side.js"></script>
-<script src="prototypes/map.js"></script>
+<script src="prototypes/place.js"></script>
 <script>
 {
-  const WAYS = [['a', 'Muro', 'tb-wall', 'bento'], ['b', 'Lado a lado', 'tb-side', 'mosaic'], ['c', 'Mapa', 'tb-map', 'stack']];
+  const WAYS = [['a', 'Muro', 'tb-wall', 'bento'], ['b', 'Lado a lado', 'tb-side', 'mosaic'], ['c', 'En su sitio', 'tb-place', 'stack']];
   const SCREENS = [['board', 'Tablero'], ['search', 'Buscar'], ['results', 'Resultados'], ['similar', 'Parecidas'], ['one', 'Una'], ['test', 'Test A/B'], ['inbox', 'Bandeja'], ['saved', 'Guardadas'], ['empty', 'Vacío'], ['loading', 'Carga']];
   const LOGOS = [['bento', 'Tablero'], ['mosaic', 'Mosaico'], ['stack', 'Pila']];
   const $ = (id) => document.getElementById(id), stage = $('stage'), now = { way: 'a', screen: 'board', phone: false, logo: null }, els = {};
@@ -58,16 +58,24 @@ button:focus-visible,a:focus-visible{outline:2px solid #fff;outline-offset:-2px}
     const all = now.way === 'all', phone = now.phone && !narrow(), list = WAYS.filter(([k]) => all || k === now.way); document.body.classList.toggle('phone', phone || (all && narrow())); document.body.classList.toggle('all', all);
     for (const [k, n, tag, logo] of WAYS) {
       const slot = stage.querySelector(`[data-way=${k}]`); if (slot) slot.hidden = !list.some(([j]) => j === k); if (!list.some(([j]) => j === k)) continue;
-      const box = slot || Object.assign(document.createElement('div'), { className: 'slot' }); if (!slot) { box.dataset.way = k; const e = document.createElement(tag); e.setAttribute('logo', now.logo || logo); els[k] = e; const c = document.createElement('div'); c.className = 'clip'; c.append(e); const l = button(n, false, () => go({ way: k }), k.toUpperCase()); l.className = 'cap'; box.append(c, l); }
+      const box = slot || Object.assign(document.createElement('div'), { className: 'slot' }); if (!slot) { box.dataset.way = k; const e = document.createElement(tag); e.setAttribute('logo', now.logo || logo); els[k] = e; steps(k, e); const c = document.createElement('div'); c.className = 'clip'; c.append(e); const l = button(n, false, () => go({ way: k }), k.toUpperCase()); l.className = 'cap'; box.append(c, l); }
       let w = stage.offsetWidth, h = stage.offsetHeight, z = 1; const small = phone || (all && narrow()), SW = stage.offsetWidth - 48, SH = stage.offsetHeight;
       if (small) { [w, h] = [390, 844]; z = narrow() ? Math.min(1, SW / w) : Math.min(1, (SH - (all ? 64 : 48)) / h, (SW - (all ? 48 : 0)) / (all ? 3 : 1) / w); } else if (all) { [w, h] = [1440, 900]; z = Math.max(Math.min((SW - 48) / 3 / w, (SH - 64) / h), Math.min((SW - 24) / 2 / w, (SH - 104) / 2 / h)); }
       box.style.width = `${Math.floor(w * z)}px`; box.style.height = `${Math.floor(h * z)}px`; const e = els[k]; e.style.cssText = `width:${w}px;height:${h}px;transform:${z === 1 ? 'none' : `scale(${z})`}`; if (!slot) stage.append(box);
     }
     for (const [k] of WAYS) { const s = stage.querySelector(`[data-way=${k}]`); if (s) stage.append(s); }
   }
+  // inside a direction each step has its address and its place in the browser's history, so Back works
+  const left = () => [now.way, now.phone ? 'movil' : ''].filter(Boolean).join('-');
+  const note = (how, n, at) => { try { history[how + 'State']({ way: now.way, n }, '', '#' + at); } catch {} };
+  function steps(k, e) {
+    const alone = () => now.way === k; e.onstep = () => { if (alone()) note('push', e.past.length, `${left()}/${e.address}`); }; e.onmove = () => { if (alone()) note('replace', e.past.length, `${left()}/${e.address}`); };
+    e.onback = (n) => { if (alone() && history.state?.n === e.past.length) history.go(-n); else while (n--) e.pop(); };
+  }
   function go(next, force) {
-    const before = { ...now }; Object.assign(now, next); bars(); const logo = now.way === 'logo'; stage.hidden = logo; $('logos').hidden = !logo; if (!logo) { fit(); for (const [k] of WAYS) if (now.way === 'all' || now.way === k) { const e = els[k]; if (force || e.dataset.at !== now.screen || before.phone !== now.phone) { e.dataset.at = now.screen; e.show(now.screen); } } if (els[now.way]) TB.active = els[now.way]; }
-    try { history.replaceState(null, '', '#' + [now.way, now.screen, now.phone ? 'movil' : ''].filter(Boolean).join('-')); } catch {}
+    const before = { ...now }; Object.assign(now, { at: null }, next); bars(); const logo = now.way === 'logo'; stage.hidden = logo; $('logos').hidden = !logo;
+    if (!logo) { fit(); for (const [k] of WAYS) if (now.way === 'all' || now.way === k) { const e = els[k]; if (force || now.at !== null || e.dataset.at !== now.screen || before.phone !== now.phone) { e.dataset.at = now.screen; if (now.at !== null) e.visit(now.at); else e.show(now.screen); } } if (els[now.way]) TB.active = els[now.way]; }
+    note('replace', 0, now.at !== null ? `${left()}/${now.at}` : [now.way, now.screen, now.phone ? 'movil' : ''].filter(Boolean).join('-'));
   }
   function logos() {
     const card = (k, n) => { const ref = !k, d = document.createElement('div'); d.className = 'logo' + (ref ? ' ref' : ''); const at = ref ? 'logo/reel-studio/' : `logo/${k}/`, small = ref ? at + 'small.png' : at + 'small.svg', name = ref ? 'Reel Studio' : 'Thumbnail Board';
@@ -75,7 +83,7 @@ button:focus-visible,a:focus-visible{outline:2px solid #fff;outline-offset:-2px}
       if (!ref) d.append(button(n, now.logo === k, () => { now.logo = now.logo === k ? null : k; for (const [w, , , l] of WAYS) els[w]?.setAttribute('logo', now.logo || l); logos(); })); return d; };
     $('logos').firstElementChild.replaceChildren(card(), ...LOGOS.map(([k, n]) => card(k, n)));
   }
-  const read = () => { const [way, screen, device] = location.hash.slice(1).split('-'); return { way: ['a', 'b', 'c', 'all', 'logo'].includes(way) ? way : 'a', screen: SCREENS.some(([k]) => k === screen) ? screen : 'board', phone: device === 'movil' }; };
-  logos(); go(read()); let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (now.way !== 'logo') fit(); }, 80); }); addEventListener('hashchange', () => go(read()));
+  const read = () => { const hash = location.hash.slice(1), cut = hash.indexOf('/'); if (cut > 0) { const [way, device] = hash.slice(0, cut).split('-'); if (['a', 'b', 'c'].includes(way)) return { way, screen: 'board', phone: device === 'movil', at: hash.slice(cut + 1) }; } const [way, screen, device] = hash.split('-'); return { way: ['a', 'b', 'c', 'all', 'logo'].includes(way) ? way : 'a', screen: SCREENS.some(([k]) => k === screen) ? screen : 'board', phone: device === 'movil' }; };
+  logos(); go(read()); let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (now.way !== 'logo') fit(); }, 80); }); addEventListener('popstate', (ev) => { const e = els[now.way], st = ev.state; if (e && st?.way === now.way && st.n < e.past.length) while (e.past.length > st.n) e.pop(); else go(read(), true); });
 }
 </script>

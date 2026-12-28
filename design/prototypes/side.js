@@ -1,5 +1,6 @@
 // B. Side by side: the one he picks stays on the left, large, with its record under it, while what looks like it goes by
-// on the right. It never leaves his sight, so every candidate is compared with it. The inbox is one at a time.
+// on the right. It never leaves his sight, so every candidate is compared with it. In the inbox, the one under the
+// cursor is the large one on the left and the screenful is on the right.
 customElements.define('tb-side', class extends TB.App {
   static css = `
 .top{position:absolute;z-index:30;inset:0 0 auto;height:52px;display:grid;grid-template-columns:1fr minmax(0,440px) 1fr;align-items:center;gap:16px;padding:0 16px;background:var(--bg)}
@@ -8,34 +9,31 @@ customElements.define('tb-side', class extends TB.App {
 .way{display:flex;gap:4px;align-items:center}.way>button:not(.ib){width:50px;height:28px;border-radius:4px;overflow:hidden;opacity:.55;transition:opacity var(--quick)}.way>button:not(.ib):hover{opacity:1}.way img{width:100%;height:100%;object-fit:cover}
 .box{position:relative}.box .find{height:32px;padding:0 4px 0 10px;border-radius:8px;background:var(--area);border:1px solid var(--line-strong);cursor:text;transition:border-color var(--quick)}.box .find:hover{border-color:var(--text-4)}.box .find:focus-within{border-color:var(--accent)}.box .find>.i{color:var(--text-3)}.box .find .ib{position:relative;width:24px;height:24px;border-radius:6px}.box .find .ib::before{content:"";position:absolute;inset:-4px}
 .menu{position:absolute;z-index:31;top:40px;left:50%;width:min(480px,100cqw - 32px);transform:translateX(-50%);padding:16px 8px 8px;border-radius:12px;background:var(--fill-2);border:1px solid var(--line-strong);box-shadow:var(--shadow);animation:in var(--quick)}
-.menu .sws{display:flex;justify-content:space-between;padding:0 8px 16px}.menu .w{display:flex;align-items:center;gap:4px;width:100%;height:44px;padding:0 8px;border-radius:8px;font-weight:500;color:var(--text-2);text-align:left}.menu .w:hover,.menu .w:focus-visible{background:var(--fill-3);color:var(--text)}.menu .w:focus-visible{outline-offset:-2px}.menu .w span{flex:1}.menu .w img{width:50px;height:28px;border-radius:4px;object-fit:cover}
+.menu .sws{display:flex;justify-content:space-between;padding:0 8px 12px}.menu .rcs{padding:0 6px 16px}.menu .w{display:flex;align-items:center;gap:4px;width:100%;height:44px;padding:0 8px;border-radius:8px;font-weight:500;color:var(--text-2);text-align:left}.menu .w:hover,.menu .w:focus-visible{background:var(--fill-3);color:var(--text)}.menu .w:focus-visible{outline-offset:-2px}.menu .w span{flex:1}.menu .w img{width:50px;height:28px;border-radius:4px;object-fit:cover}
 .in{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border-radius:8px;color:var(--text-2);transition:background var(--quick)}.in:hover{background:var(--fill-3)}
 .page{isolation:isolate;position:absolute;inset:52px 0 0;padding:0 16px 16px}.grid{--r:8px;display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:12px}
 .pair{position:absolute;inset:52px 0 0;display:grid;grid-template-columns:minmax(0,56fr) minmax(0,44fr);z-index:10;background:var(--bg)}
 .now{padding:0 8px 24px 16px}.now .hero{width:100%;aspect-ratio:16/9;border-radius:8px;overflow:hidden;cursor:zoom-in;display:block;background:var(--fill-1)}.now .hero img{width:100%;height:100%;object-fit:cover}
 .under{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 32px;padding:20px 8px 0 0}.under .rec{gap:16px}.under .facts+.facts{margin-top:16px}
 .like{padding:0 16px 16px 8px}.like .grid{--n:2}
-.sort{position:absolute;z-index:10;inset:52px 0 0;display:grid;grid-template-columns:minmax(0,1fr) 240px;background:var(--bg)}
-.desk{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:0 16px 24px}.card{position:relative;width:min(100%,(100cqh - 240px)*16/9);border-radius:12px;touch-action:pan-y;will-change:transform}.card img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;pointer-events:none}.card .x{left:12px;bottom:12px}
-.card::before,.card::after{position:absolute;z-index:3;top:16px;padding:4px 12px;border-radius:8px;font-size:15px;font-weight:600;line-height:24px;opacity:0}.card::before{content:"Keep";left:16px;background:var(--accent);color:var(--on-accent);opacity:var(--yes,0)}.card::after{content:"Drop";right:16px;background:var(--on-accent);color:var(--text);opacity:var(--no,0)}
-.what{width:min(100%,(100cqh - 240px)*16/9);display:flex;align-items:baseline;gap:16px;justify-content:space-between}.what h2{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.what p{flex:none;color:var(--text-3)}
-.two{display:flex;gap:12px}.two .b{height:40px;min-width:136px}
-.trio{display:flex;gap:8px;height:72px}.trio button{position:relative;height:100%;aspect-ratio:16/9;border-radius:6px;overflow:hidden;opacity:.5;transition:opacity var(--quick)}.trio button[aria-pressed=true]{opacity:1;box-shadow:0 0 0 2px var(--accent)}.trio img{width:100%;height:100%;object-fit:cover}
-.next{padding:0 16px 16px 0}.next .grid{--n:1}
-@container app (max-width:1359px){.page .grid{--n:4}}@container app (min-width:1800px){.page .grid{--n:6}.like .grid{--n:3}.pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.sort{grid-template-columns:minmax(0,1fr) 300px}}
+.sort{position:absolute;z-index:10;inset:52px 0 0;display:grid;grid-template-columns:minmax(0,56fr) minmax(0,44fr);background:var(--bg)}
+.desk{padding:0 8px 0 16px;display:flex;flex-direction:column;gap:16px}.face{position:relative;border-radius:8px;overflow:hidden}.face img{width:100%;aspect-ratio:16/9;object-fit:cover}.face .x{left:12px;bottom:12px}.what p{margin-top:4px}
+.two{display:flex;gap:12px}.two .b{height:40px;min-width:200px}.sheet{padding:0 16px 0 8px;display:grid;gap:8px;align-content:start;--r:6px}
+.trio{display:flex;gap:8px}.trio button{position:relative;flex:1;aspect-ratio:16/9;border-radius:6px;overflow:hidden;opacity:.5;transition:opacity var(--quick)}.trio button[aria-pressed=true]{opacity:1;box-shadow:0 0 0 2px var(--accent)}.trio img{width:100%;height:100%;object-fit:cover}
+@container app (max-width:1359px){.page .grid{--n:4}}@container app (min-width:1800px){.page .grid{--n:6}.like .grid{--n:3}.pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.sort{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @container app (max-width:999px){.page .grid{--n:3}.top{grid-template-columns:auto minmax(0,1fr) auto}.brand .name{display:none}.like .grid{--n:1}.under{grid-template-columns:minmax(0,1fr)}}
 @container app (max-width:760px){.top{height:60px;padding:0 8px;gap:4px}.brand{height:44px;width:44px;margin:0;justify-content:center}.brand .logo{width:28px;height:28px}.box .find{height:44px;padding:0 4px 0 12px;border-radius:12px;font-size:16px}.box .find .ib{width:36px;height:36px}.end{gap:0}.in{height:44px;padding:0 8px}.menu{position:fixed;left:8px;right:8px;top:60px;transform:none;width:auto}.menu .sws{display:grid;grid-template-columns:repeat(5,1fr);justify-items:center;gap:12px}.way>button:not(.ib){display:none}
 .page{inset:60px 0 0;padding:0 8px 16px}.page .grid,.like .grid{--n:2;gap:8px}
 .pair{inset:60px 0 0;display:flex;flex-direction:column}.now{flex:none;padding:0;overflow:visible}.now .hero{border-radius:0}.under{display:none}.like{flex:1;padding:0 8px 24px}.like .rec{padding:8px 8px 0}
 .tabs{display:flex;align-items:center;gap:4px;height:60px;padding:0 8px}.tabs .tab{height:44px;padding:0 16px;border-radius:12px;font-weight:500;color:var(--text-3)}.tabs .tab[aria-selected=true]{background:var(--fill-3);color:var(--text)}.tabs .tab+.ib{margin-left:auto}
-.sort{inset:60px 0 0;display:block}.next{display:none}.desk{height:100%;justify-content:flex-end;padding:0 12px 24px;gap:16px}.card,.what{width:100%}.what{flex-direction:column;align-items:flex-start;gap:2px;margin-bottom:auto}.what h2{max-width:100%;white-space:normal;font-size:18px;line-height:24px;text-wrap:pretty}.card,.desk.many .trio{margin-top:auto}.two{width:100%}.two .b{flex:1;height:60px;border-radius:18px;font-size:16px}.trio{height:auto;width:100%}.trio button{height:auto;flex:1}.desk.many .card{display:none}.desk.many .trio{flex-direction:column}.desk.many .what{order:0}.desk.many .trio{order:-1}}
+.sort{inset:60px 0 0;display:block}.desk{height:100%;padding:0 12px 24px}.desk .what{margin-bottom:auto}.cand,.desk.many .trio{margin-top:auto}.two .b{flex:1;min-width:0;height:60px;border-radius:18px;font-size:16px}.desk.many .cand{display:none}.desk.many .trio{flex-direction:column;order:-1}.trio button{flex:none}}
 `;
   build() { this.top = TB.h('header.top'); this.page = TB.h('main.page.scroll'); this.app.append(this.page, this.top); this.app.style.setProperty('--toast', '24px'); }
   where() { return this.page.scrollTop; } goTo(y) { this.page.scrollTop = y || 0; }
   resized() { this.draw(); }
   draw() {
     const { h } = TB, s = this.s, top = s.trail.at(-1); this.$('.pair')?.remove(); this.$('.sort')?.remove(); if (!this.asking) this.fillTop();
-    this.app.style.setProperty('--toast', '24px'); if (s.view === 'inbox') return this.sorting(); const ids = this.list();
+    this.app.style.setProperty('--toast', '24px'); this.page.inert = s.view === 'inbox' || !!top; if (s.view === 'inbox') return this.sorting(); const ids = this.list();
     if (top) return this.pair(top, ids);
     const key = ids.join(); if (this.drawn !== key) { this.drawn = key; this.page.replaceChildren(h('.grid', {}, ids.map((id) => this.tile(id, (i, e) => this.take(i, e))))); if (!ids.length) this.page.append(this.empty(s.saved ? 'Nothing saved' : `No “${s.q}”`, 'All thumbnails', () => this.home())); }
   }
@@ -66,34 +64,28 @@ customElements.define('tb-side', class extends TB.App {
   }
   ask() { if (this.s.view === 'inbox') this.home(); this.input.focus(); }
   open() {
-    if (this.asking) return; this.asking = true; this.before = { ...this.s, at: this.where() }; const { h } = TB, find = (q) => { this.close(); this.go({ q, trail: [], saved: false, view: 'board' }, true); this.goTo(0); };
-    this.menu = h('.menu', { onkeydown: (e) => { const l = [...this.menu.querySelectorAll('.w')], i = l.indexOf(this.shadowRoot.activeElement); if (e.key === 'ArrowDown') l[Math.min(i + 1, l.length - 1)].focus(); else if (e.key === 'ArrowUp') (l[i - 1] || this.input).focus(); else if (e.key === 'Escape') this.close(); else return; e.preventDefault(); e.stopPropagation(); } }, h('.sws', {}, this.swatches(find)), TB.words(7).map(([w, r]) => h('button.w', { type: 'button', onclick: () => find(w) }, h('span', {}, w), r.slice(0, this.phone ? 3 : 4).map((i) => TB.pic(i)))));
+    if (this.asking) return; this.asking = true; this.before = { ...this.s, at: this.where() }; const { h } = TB, find = (q) => { this.close(); this.go({ q, saved: false, view: 'board' }, true); this.goTo(0); };
+    this.menu = h('.menu', { onkeydown: (e) => { const l = [...this.menu.querySelectorAll('.w')], i = l.indexOf(this.shadowRoot.activeElement); if (e.key === 'ArrowDown') l[Math.min(i + 1, l.length - 1)].focus(); else if (e.key === 'ArrowUp') (l[i - 1] || this.input).focus(); else if (e.key === 'Escape') this.close(); else return; e.preventDefault(); e.stopPropagation(); } }, this.recents(find, this.phone ? 2 : 3), h('.sws', {}, this.swatches(find)), TB.words(this.phone ? 6 : 7).map(([w, r]) => h('button.w', { type: 'button', onclick: () => find(w) }, h('span', {}, w), r.slice(0, this.phone ? 3 : 4).map((i) => TB.pic(i)))));
     this.menu.toggleAttribute('hidden', !!this.s.q); this.box.append(this.menu); this.away = (e) => { if (!e.composedPath().includes(this.box)) { this.close(); if (e.composedPath()[0].closest?.('.t')) { e.preventDefault(); } } }; this.app.addEventListener('pointerdown', this.away, true);
   }
-  close() { if (!this.asking) return; clearTimeout(this.later); this.asking = false; this.app.removeEventListener('pointerdown', this.away, true); this.menu?.remove(); this.menu = null; if (this.s.q !== this.before.q) this.past.push(this.before); this.input.blur(); this.fillTop(); }
+  close() { if (!this.asking) return; clearTimeout(this.later); this.asking = false; this.app.removeEventListener('pointerdown', this.away, true); this.menu?.remove(); this.menu = null; if (this.s.q !== this.before.q) this.stepped(this.before); this.input.blur(); this.fillTop(); }
   typed(e) { if (e.key === 'Escape') { this.s.q = this.before?.q || ''; this.close(); this.draw(); return true; } if (e.key === 'Enter') { this.close(); this.draw(); return true; } if (e.key === 'ArrowDown') { const w = this.menu && !this.menu.hidden && this.menu.querySelector('.w'); if (w) w.focus(); else { this.close(); this.step(0, 1); } return true; } }
-  // the inbox: one, large. Left drops it, right keeps it; on the phone, the same with a finger.
   sorting() {
-    const { h, btn, icon } = TB, q = this.queue(), id = q[0], x = id && TB.get(id);
+    const { h } = TB, q = this.queue(), id = q[0], x = id && TB.get(id); this.set = this.ticked = null; this.page_ = q;
     if (!id) return this.app.insertBefore(h('main.sort', {}, this.empty('Inbox empty', 'All thumbnails', () => this.home())), this.top);
-    this.app.style.setProperty('--toast', this.phone ? '104px' : '24px'); const set = x.all ? x.all.filter((v) => q.includes(v)) : [id]; this.set = set; if (!this.ticked || !set.includes([...this.ticked][0])) this.ticked = new Set(set); if (x.all && !set.includes(this.shown)) this.shown = id; const face = x.all ? this.shown : id;
-    const card = h('.card', { style: `background:#${TB.get(face).k}` }, TB.large(face), this.outlier(id)); this.drag(card);
-    const trio = set.length > 1 && h('.trio', {}, set.map((v) => h('button', { type: 'button', 'aria-label': `Thumbnail ${TB.get(v).ab}`, 'aria-pressed': String(this.ticked.has(v)), onclick: (e) => { this.shown = v; this.ticked.has(v) && this.ticked.size > 1 ? this.ticked.delete(v) : this.ticked.add(v); this.draw(); } }, TB.pic(v))));
-    const rest = q.filter((i) => !set.includes(i)), keep = set.length > 1 && this.ticked.size < set.length ? `Keep ${this.ticked.size}` : set.length > 1 ? `Keep ${set.length}` : 'Keep';
-    const queue = h('aside.next.scroll', {}, h('.grid', {}, rest.slice(0, 20).map((i) => { const t = this.tile(i, () => { const d = TB.data.inbox, n = d.findIndex((y) => y.id === i); d.unshift(...d.splice(n, 1)); this.draw(); }, null); return t; })));
-    const desk = h(`.desk${set.length > 1 ? '.many' : ''}`, {}, card, h('.what', {}, h('h2', {}, x.t), h('p', {}, x.c)), trio, h('.two', {}, h('button.b', { type: 'button', html: icon('x') + 'Drop', onclick: () => this.throw(-1) }), h('button.b.go', { type: 'button', html: icon('check') + keep, onclick: () => this.throw(1) })));
-    this.app.insertBefore(h('main.sort', {}, desk, queue), this.top); rest.slice(0, 3).forEach((i) => { TB.small(i); TB.large(i); });
+    if (this.phone) return this.byThumb(q, id, x);
+    const W = this.app.clientWidth * (this.app.clientWidth >= 1800 ? .5 : .44) - 24, n = 3, w = (W - (n - 1) * 8) / n, rows = Math.max(2, Math.floor((this.app.clientHeight - 60) / (w * .5625 + 8))); this.page_ = q.slice(0, n * rows);
+    const sheet = h('section.sheet', { style: `grid-template-columns:repeat(${n},minmax(0,1fr))`, 'aria-label': 'Inbox' }, this.page_.map((i) => this.choice(i))), look = (e) => { const i = e.target.closest?.('.t')?.dataset.id; if (i) this.facing(i); }; sheet.addEventListener('focusin', look); sheet.addEventListener('pointerover', look);
+    this.app.insertBefore(h('main.sort', {}, h('section.desk'), sheet), this.top); this.faced = null; this.facing(id); this.marks(); q.slice(n * rows, n * rows * 2).forEach((i) => { TB.small(i); });
   }
-  throw(way) {
-    const card = this.$('.card'), map = this.set.map((i) => [i, way > 0 && this.ticked.has(i)]), done = () => { this.ticked = null; this.decide(map, way > 0 ? 'Kept' : 'Dropped'); }; if (!card || this.leaving) return;
-    if (matchMedia('(prefers-reduced-motion:reduce)').matches) return done(); this.leaving = true; card.style.setProperty(way > 0 ? '--yes' : '--no', 1);
-    card.animate([{}, { transform: `translateX(${way * 40}%) rotate(${way * 3}deg)`, opacity: 0 }], { duration: 140, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }).finished.then(() => { this.leaving = false; done(); });
+  facing(id) { // the one under the cursor, large
+    const { h } = TB; if (this.faced === id) return; this.faced = id; this.verb = h('button.b.go', { type: 'button', onclick: () => this.commit() }, this.verdict);
+    this.$('.desk').replaceChildren(h('.face', { style: `background:#${TB.get(id).k}` }, TB.large(id), this.outlier(id)), this.what(id), h('.two', {}, this.verb));
   }
-  drag(card) {
-    let x0 = null, t0 = 0; const move = (d) => { card.style.transform = d ? `translateX(${d}px) rotate(${d / 40}deg)` : ''; card.style.setProperty('--yes', Math.max(0, Math.min(1, d / 90))); card.style.setProperty('--no', Math.max(0, Math.min(1, -d / 90))); };
-    card.addEventListener('pointerdown', (e) => { x0 = e.clientX; t0 = e.timeStamp; card.setPointerCapture(e.pointerId); }); card.addEventListener('pointermove', (e) => { if (x0 !== null) move(e.clientX - x0); });
-    const end = (e) => { if (x0 === null) return; const d = e.clientX - x0, v = d / (e.timeStamp - t0 || 1); x0 = null; if (e.type === 'pointerup' && (Math.abs(d) > 90 || (Math.abs(v) > .5 && Math.abs(d) > 24))) this.throw(Math.sign(d)); else { move(0); if (e.type === 'pointerup' && Math.abs(d) < 4) this.solo(this.shown && this.set.includes(this.shown) ? this.shown : this.set[0]); } };
-    card.addEventListener('pointerup', end); card.addEventListener('pointercancel', end);
+  marked(id) { if (!this.phone) { this.facing(id); this.verb.textContent = this.verdict; } }
+  byThumb(q, id, x) { // the variants of a test together: the ones he leaves ticked are kept
+    const { h } = TB; this.app.style.setProperty('--toast', '104px'); const set = this.set = x.all ? x.all.filter((v) => q.includes(v)) : [id]; if (!this.kept_ || !set.includes([...this.kept_][0])) this.kept_ = new Set(set); this.ticked = this.kept_;
+    const trio = set.length > 1 && h('.trio', {}, set.map((v) => h('button', { type: 'button', 'aria-label': `Thumbnail ${TB.get(v).ab}`, 'aria-pressed': String(this.ticked.has(v)), onclick: () => { this.ticked.has(v) && this.ticked.size > 1 ? this.ticked.delete(v) : this.ticked.add(v); this.draw(); } }, TB.pic(v))));
+    this.app.insertBefore(h('main.sort', {}, h(`.desk${set.length > 1 ? '.many' : ''}`, {}, this.single(id), this.what(id), trio, h('.two', {}, this.two(set.length > 1 ? `Keep ${this.ticked.size}` : 'Keep')))), this.top); q.filter((i) => !set.includes(i)).slice(0, 3).forEach((i) => { TB.large(i); });
   }
-  sort(e) { const k = e.key; if (k === 'ArrowRight' || k === 'k') { this.throw(1); return true; } if (k === 'ArrowLeft' || k === 'd') { this.throw(-1); return true; } if (k === 'z' || k === 'u') { this.$('.toast .b')?.click(); return true; } if (k === ' ' && !this.shadowRoot.activeElement?.matches?.('button')) { this.solo(this.set[0]); return true; } }
 });
