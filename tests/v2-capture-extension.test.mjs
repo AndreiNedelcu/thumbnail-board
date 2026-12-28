@@ -57,10 +57,13 @@ test('a test of two pictures ends after ten visits', async () => {
 
 test('when YouTube refuses it does not insist, and what he sees is still there', async () => {
   const fetcher = youtube(() => 403);
-  const list = await YouTube.pictures(ID, { seen: `https://i.ytimg.com/vi/${ID}/hq720.jpg`, fetcher, read });
-  assert.equal(fetcher.visits.length, 2); assert.equal(list.length, 1);
+  const seen = `https://i.ytimg.com/vi/${ID}/hq720.jpg`, rest = { until: 0 };
+  assert.equal((await YouTube.pictures(ID, { seen, fetcher, read, rest })).length, 1); assert.equal(fetcher.visits.length, 2);
+  assert.equal((await YouTube.pictures(ID, { seen, fetcher, read, rest })).length, 1); assert.equal(fetcher.visits.length, 2, 'the next save does not ask at all');
+  rest.until = Date.now() - 1;
+  await YouTube.pictures(ID, { seen, fetcher, read, rest }); assert.equal(fetcher.visits.length, 4, 'and later it tries again');
   const later = youtube((n) => (n < 2 ? 2 : 403));
-  assert.equal((await YouTube.pictures(ID, { fetcher: later, read })).length, 2); assert.equal(later.visits.length, 6);
+  assert.equal((await YouTube.pictures(ID, { fetcher: later, read, rest: { until: 0 } })).length, 2); assert.equal(later.visits.length, 6);
 });
 
 test('a thumbnail changed a moment ago is saved as he saw it', async () => {

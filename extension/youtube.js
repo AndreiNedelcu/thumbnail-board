@@ -8,6 +8,7 @@
   const LOOKS = [2, 4, 4]; // visits per round: two tell whether there is a test, ten find its three pictures 95% of the time
   const MAX_IN_TEST = 3;
   const PATIENCE = 2500; // a visit takes under a second; when YouTube is refusing it takes nine, and he is waiting
+  const REST = 5 * 60_000; // after a refusal YouTube is left alone, and saving does not wait for it
   const SAME = 16; // measured: one picture in two sizes differs by up to 6, two pictures of a test by more than 145
 
   /** The video and the file name behind a thumbnail's address, or null. */
@@ -68,11 +69,14 @@
     return best?.url || null;
   }
 
+  const patience = { until: 0 };
+
   /**
    * Every picture of the video's A/B test, told one by one to `found` as they appear.
-   * No test costs two visits. It stops at the first refusal and never insists.
+   * No test costs two visits. It stops at the first refusal and does not try again for a while.
    */
-  async function test(id, { seen, found = () => {}, fetcher = fetch } = {}) {
+  async function test(id, { seen, found = () => {}, fetcher = fetch, rest = patience } = {}) {
+    if (Date.now() < rest.until) return 0;
     const names = new Set();
     const add = (url) => {
       const name = pictureFrom(url)?.name;
@@ -85,7 +89,9 @@
     let known = pictureFrom(seen)?.name.includes('_custom_');
     for (const visits of LOOKS) {
       const answers = await Promise.allSettled(Array.from({ length: visits }, (_, i) => look(id, queries[i % 2], fetcher).then((url) => { if (url) { known = true; add(url); } })));
-      if (!known || names.size >= MAX_IN_TEST || answers.some((a) => a.status === 'rejected')) break;
+      const refused = answers.some((a) => a.status === 'rejected');
+      if (refused) rest.until = Date.now() + REST;
+      if (!known || names.size >= MAX_IN_TEST || refused) break;
     }
     return names.size;
   }
@@ -138,7 +144,7 @@
    * The different pictures of a video, each in its best version: first the one he sees, then the others when it is in a
    * test. `changed` gets the list every time it grows, so the first ones can be shown while the rest arrive.
    */
-  async function pictures(id, { seen, changed = () => {}, fetcher = fetch, read = load } = {}) {
+  async function pictures(id, { seen, changed = () => {}, fetcher = fetch, read = load, rest } = {}) {
     const list = [], waiting = [];
     const add = (picture) => {
       const twin = picture && list.find((p) => same(p, picture));
@@ -154,7 +160,7 @@
     add(first);
     const begin = () => { if (!waiting.length) waiting.push(own.then(add)); };
     if (pictureFrom(seen)?.name.includes('_custom_')) begin();
-    await test(id, { seen, fetcher, found: (url) => { begin(); waiting.push(read(url).then(add)); } });
+    await test(id, { seen, fetcher, rest, found: (url) => { begin(); waiting.push(read(url).then(add)); } });
     // Without a test the video's own picture only counts as a better copy of the one he sees.
     if (!waiting.length && (await own) && same(first, await own)) add(await own);
     await Promise.all(waiting);
