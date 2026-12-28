@@ -1,7 +1,8 @@
 """Similar = the same design, not the same topic. For every thumbnail, up to 60 others, best first and varied.
 
 Six signals are compared one by one, each put on the same scale (how unusual a likeness is for this thumbnail), and added.
-The weights come from marks by the owner and a blind judge, each thumbnail left out in turn; the record was tried too and added nothing.
+The weights come from marks by the owner and by blind judges. Many others do as well: these are half way between the best for the judges and the ones
+of the lab, which keep more of what the owner marked. The record was tried too and added nothing.
 Then each pick must look like the query without repeating what is already in the list.
 """
 import json
@@ -10,7 +11,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 from skimage.color import rgb2lab
 
-WEIGHTS = {"dinov2": .30, "faces": .20, "text": .19, "siglip2": .12, "palette": .11, "csd": .08}
+WEIGHTS = {"dinov2": .27, "text": .20, "csd": .17, "faces": .13, "palette": .12, "siglip2": .11}
 SIZE, VARIETY, PER_CHANNEL, SAME = 60, .28, 2, .90
 W, H = 16, 9
 
@@ -85,7 +86,9 @@ def designs(store, X, size=256):
         scale = {k: (w / (X[k][some] @ X[k].T).std()) ** .5 for k, w in WEIGHTS.items()}
         V = np.linalg.svd(np.concatenate([scale[k] * X[k] for k in WEIGHTS], 1), full_matrices=False)[2][:size]
         return (V * np.concatenate([np.full(X[k].shape[1], scale[k]) for k in WEIGHTS])).astype(np.float32)
-    return np.concatenate([X[k] for k in WEIGHTS], 1) @ store.kept("design " + json.dumps(WEIGHTS), space).T
+    name = "design " + json.dumps(WEIGHTS)
+    with store.db: store.db.execute("delete from kept where name like 'design %' and name<>?", (name,))
+    return np.concatenate([X[k] for k in WEIGHTS], 1) @ store.kept(name, space).T
 
 
 def closeness(X, weights=WEIGHTS):
