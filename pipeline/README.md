@@ -24,3 +24,5 @@ index.py → upload.py                  the rows of the database, only the ones 
 `run.py` and `upload.py` read `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the environment. `tick.sh` runs `run.py` from launchd (`com.thumbnailboard.pipeline.plist.template`).
 
 **To correct a search**: a word that means the same goes in its line of `ideas.txt`; then `run.py --all`.
+
+A search also takes `sin`, `without`, `no` or a minus (what follows goes away, up to the next thing), quotes (that very word) and `#rrggbb` (that exact tone). How it is read: `tb2_read` in the migration.

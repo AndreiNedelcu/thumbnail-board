@@ -20,6 +20,8 @@ COLOURS = ("red", "orange", "yellow", "green", "blue", "purple", "pink", "brown"
 PEOPLE = ("man", "woman", "child", "person")
 # Ideas that are only true when they are seen: the word SIMPLE on a picture does not make it minimal, nor WOMEN put a woman in it.
 SEEN = {*COLOURS, *PEOPLE, *"baby crowd face hand two three none big small left right top bottom center back light dark colorful background text split look point hold up down minimal photo portrait montage collage cinematic illustration drawing cartoon blur glow border circle serious calm number question".split(), "3d", "hand drawn", "black and white", "close up"}
+# Of the ideas chosen by hand, the ones that say how a thing is or what it does: "without a red arrow" takes away the red ones, "without arrow, red" does not.
+QUALITY = {*COLOURS, *"big small left right top bottom center back up down light dark colorful plain look point hold aerial minimal surprise serious smile laugh fear anger sad disgust doubt think tired talk blur neon".split(), "black and white", "close up", "hand drawn", "3d"}
 LONGEST = 4                                     # words in the longest phrase that is one idea
 _FOLD = str.maketrans("áàäâãåéèëêíìïîóòöôõúùüûñç", "aaaaaaeeeeiiiiooooouuuunc", "’'")
 _CUT = re.compile(r"[^a-z0-9$%€+#]+")
@@ -112,8 +114,12 @@ def evidence(item, measure, record, lex):
     def grade(key, w): graded[key] = max(w, graded.get(key, 0))            # measured, or judged from 0 to 4: it counts more than a mention
 
     def phrase(text, lang, w, bind=None):
-        """Its ideas, and the pairs that go together in it."""
+        """Its ideas, and the pairs that go together in it. What it says is not there ("a man without glasses") is nothing."""
         pieces = lex.pieces(text); got = [t for t, _ in pieces]; bind = w if bind is None else bind
+        for n in [n for n, t in enumerate(got) if t == "none"]:
+            got[n] = None
+            for k in range(n + 1, len(got)):
+                if got[k]: got[k] = None; break
         if "arrow" in got: got = [None if t == "point" else t for t in got]     # an arrow always points: that is not somebody pointing
         for n, a in enumerate(got):
             if not a: continue
@@ -162,6 +168,8 @@ def evidence(item, measure, record, lex):
     if count == 0 and known: add(pair("none", "person"), 1); add(pair("face", "none"), 1)
     for number, yes in (("two", count == 2), ("three", count == 3), ("crowd", count >= 6)):
         if yes: add(number, .8); add(pair(number, "person"), 1); add(pair("face", number), .8)
+
+    if measure["faces"]: add("face", .35 + .25 * ramp(max(f[2] * f[3] for f in measure["faces"]), .005, .05))       # a face is a face, however small
 
     # The words on it
     boxes = [b for b in measure["text"] if b[1] >= .3]; big = [b for b in boxes if b[5] >= .03]

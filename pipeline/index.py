@@ -6,7 +6,7 @@ import numpy as np
 from skimage.color import lab2rgb
 
 import lexicon
-from words import COLOURS, SEEN, Lexicon, evidence, fold, pair
+from words import COLOURS, QUALITY, SEEN, Lexicon, evidence, fold, pair
 
 SIZE = 256                                      # of 1152: the directions in which the board's own pictures differ most
 
@@ -74,7 +74,7 @@ def build(store, ready, designs, load, log=print):
     ideas = {k: {"idea": k, "look": vector(v), "label": None, "rank": None, "shown": None} for k, v in target.items()}
     offered = offers(keys, ready, lex, ideas)
     for n, ((k, label), shown) in enumerate(zip(offered, best([k for k, _ in offered], ready, keys, X, target))): ideas[k].update(label=label, rank=n, shown=shown)
-    words = [{"word": w, "idea": k, "seen": k in SEEN} for w, k in lex.words.items() if k in used or k == "" or k in lex.core]
+    words = [{"word": w, "idea": k, "seen": k in SEEN, "kind": "quality" if k in QUALITY else "thing" if k in lex.core else None} for w, k in lex.words.items() if k in used or k == "" or k in lex.core]
     log(f"index: {len(records)} pictures, {sum(map(len, keys.values()))} keys, {len(ideas)} ideas, {len(words)} words")
     return records, list(ideas.values()), words
 
