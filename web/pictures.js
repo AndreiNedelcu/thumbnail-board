@@ -12,29 +12,37 @@ export function picture(x, width, { high = false, later = false } = {}) {
   img.onload = () => { img.classList.remove('wait'); had.set(x.h, Math.max(had.get(x.h) || 0, size)); };
   img.onerror = () => { const o = original(x); img.onerror = null; if (img.src !== o) img.src = o; };
   if (!had.has(x.h)) img.classList.add('wait');
-  img.fetchPriority = high ? 'high' : 'low';
+  if (high) img.fetchPriority = 'high'; // the browser already puts first what is on the screen
   const url = light(x, size); if (later) img.dataset.src = url; else img.src = url;
   return img;
 }
-/** Starts the ones that were waiting for the page to slow down. */
-export function start(root) { for (const img of root.querySelectorAll('img[data-src]')) { img.src = img.dataset.src; img.removeAttribute('data-src'); } }
+/** `later` leaves it without asking for it; this is when it is asked for. */
+export function begin(img, high) { img.fetchPriority = high ? 'high' : 'low'; img.src = img.dataset.src; img.removeAttribute('data-src'); }
 /** Leaves the ones that did not arrive before he went past. */
 export function stop(root) { for (const img of root.querySelectorAll('img')) if (!img.complete && !img.dataset.src) { img.dataset.src = img.src; img.removeAttribute('src'); } }
 
 /** Changes the picture for a better one when that one is whole: never a blank in between. */
 function better(img, src, then) {
-  const next = new Image(); next.alt = img.alt; next.draggable = img.draggable; next.src = src;
-  next.decode().then(() => { if (img.isConnected) { img.replaceWith(next); then?.(next); } }, () => {});
+  const next = new Image(); next.alt = img.alt; next.draggable = img.draggable; next.fetchPriority = 'low'; next.src = src;
+  next.done = next.decode().then(() => { if (img.parentNode) { img.replaceWith(next); then?.(); } }, () => {}); return next;
 }
+const sharpening = new Map(), line = navigator.connection;
 export function sharpen(img, x) {
-  if (!x.l || img.dataset.sharp || had.get(x.h) >= 640 && img.src === light(x, 640)) return;
-  img.dataset.sharp = 1; better(img, light(x, 640), (next) => { next.dataset.sharp = 1; had.set(x.h, 640); });
+  if (!x.l || sharpening.has(img) || (had.get(x.h) || 0) >= 640 && img.src.includes('/w640/') || line?.saveData || /2g|3g/.test(line?.effectiveType)) return;
+  const next = better(img, light(x, 640), () => had.set(x.h, 640)); sharpening.set(img, next); next.done.finally(() => sharpening.delete(img));
 }
+/** He moves on: what he is going to see now comes first. */
+export function rest() { for (const next of sharpening.values()) next.removeAttribute('src'); sharpening.clear(); }
 /** The large one: what is already here at once, and the original over it. */
 export function large(x) {
   const img = picture(x, 640, { high: true }); img.draggable = true;
   if (x.l) better(img, original(x));
   return img;
+}
+/** Dragged out to another app, the original goes: as a file where files are taken, as an address everywhere else. */
+export function carry(data, x, name) {
+  const url = new URL(original(x), location.href).href;
+  data.effectAllowed = 'copy'; data.setData('DownloadURL', `image/jpeg:${name}.jpg:${url}`); data.setData('text/uri-list', url); data.setData('text/plain', url); data.setData('text/html', `<img src="${url}">`);
 }
 export async function png(x) { // what the clipboard takes
   const bitmap = await createImageBitmap(await (await fetch(original(x))).blob()), canvas = document.createElement('canvas');

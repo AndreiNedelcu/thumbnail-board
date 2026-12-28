@@ -1,17 +1,17 @@
 // The site on this Mac, without Supabase: the real API of v2 over a throwaway Postgres in memory, and the pictures from disk at
 // the addresses they have in Supabase. The tests of the page use it with a small board; to look at it with the real one:
 //   node tests/v2-web-server.mjs --backup <.local/backup-…> --export <pipeline export> --light <folder with w320 and w640>
-//     --pictures <folder>[,<folder>…] [--search <worktree of Search, until it is merged>] [--db <folder, to start faster next time>]
-//     [--delay 300] [--port 8130]
+//     --pictures <folder>[,<folder>…] [--candidates <json, for the inbox>] [--db <folder, to start faster next time>] [--delay 300] [--port 8130]
 import { createServer } from 'node:http';
 import { gzipSync } from 'node:zlib';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { resolve, extname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { openLocalStore } from '../tools/local-store.mjs';
 import { seed } from '../tools/v2-inbox-local.mjs';
 import { serve } from '../supabase/functions/board-v2/router.mjs';
+import { routes as search } from '../supabase/functions/board-v2/search.mjs';
 import { routes as capture } from '../supabase/functions/board-v2/capture.mjs';
 import { routes as inbox } from '../supabase/functions/board-v2/inbox.mjs';
 
@@ -20,10 +20,8 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 export const TOKEN = 'only-for-this-mac';
 
 /** The store of the tests, able to call any function of v2 by name. */
-export async function openStore(directory, search = ROOT) {
+export async function openStore(directory) {
   const store = await openLocalStore(directory), old = store.rpc.bind(store), { db } = store;
-  const sql = 'supabase/migrations/202612280002_v2_search.sql';
-  if (!(await db.query("select to_regclass('public.tb2_records') as r")).rows[0].r && existsSync(join(search, sql))) await db.exec(await readFile(join(search, sql), 'utf8'));
   store.rpc = async (name, args = {}) => {
     if (!name.startsWith('tb2_')) return old(name, args);
     const keys = Object.keys(args), values = keys.map((k) => (args[k] && typeof args[k] === 'object' && !(Array.isArray(args[k]) && k === 'ids') ? JSON.stringify(args[k]) : args[k]));
@@ -44,7 +42,7 @@ export async function fill(store, { backup, exported, candidates }) {
   if (exported) {
     const here = new Set(videos.map((v) => v.id)), records = (await lines(`${exported}/tb2_records.jsonl`)).filter((r) => here.has(r.id));
     for (let i = 0; i < records.length; i += 200) await store.rpc('tb2_put_records', { rows: records.slice(i, i + 200) });
-    for (const [table, columns] of [['tb2_words', 'word,idea,seen'], ['tb2_ideas', 'idea,look,label,rank'], ['tb2_similar', 'item_id,ids']]) {
+    for (const [table, columns] of [['tb2_words', 'word,idea,seen'], ['tb2_ideas', 'idea,look,label,rank,shown'], ['tb2_similar', 'item_id,ids']]) {
       const rows = await lines(`${exported}/${table}.jsonl`);
       for (let i = 0; i < rows.length; i += 1000) await db.query(`insert into ${table}(${columns}) select ${columns} from jsonb_populate_recordset(null::${table}, $1)`, [JSON.stringify(rows.slice(i, i + 1000))]);
     }
@@ -56,10 +54,16 @@ export async function fill(store, { backup, exported, candidates }) {
   await db.exec('analyze');
 }
 
+// What he deleted and the way back, with the shape of the contract, until Capture has them (theirs win).
+const bin = {
+  'GET /deleted': { owner: true, run: async ({ store }) => ({ items: (await store.db.query("select id, data->>'title' as t, data->>'channel' as c, data->>'views' as n, data->>'imageHash' as h, 1 as l from tb_videos where status = 'board' and deleted_at is not null order by deleted_at desc")).rows }) },
+  'POST /restore': async ({ store, body }) => { await store.db.query("update tb_videos set deleted_at = null where status = 'board' and id = any($1)", [body.ids]); return { ok: true, restored: body.ids }; },
+};
+
 /** Serves the page, the API and the pictures. `delay` is what Supabase takes to answer; `calls` keeps what the page asked for. */
-export async function serveSite({ store, routes = {}, pictures = [], light, port = 0, delay = 0 }) {
+export async function serveSite({ store, pictures = [], light, port = 0, delay = 0 }) {
   const calls = [], state = { delay, down: false };
-  const api = serve({ store, authToken: TOKEN, routes: { ...capture, ...inbox, ...routes } });
+  const api = serve({ store, authToken: TOKEN, routes: { ...bin, ...search, ...capture, ...inbox } });
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host}`), path = decodeURIComponent(url.pathname);
     const send = (status, headers, body) => {
@@ -90,15 +94,9 @@ export async function serveSite({ store, routes = {}, pictures = [], light, port
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2), opt = (name, otherwise) => { const i = args.indexOf('--' + name); return i < 0 ? otherwise : args[i + 1]; };
-  const search = resolve(opt('search', ROOT)), db = opt('db') && resolve(opt('db')), ready = db && existsSync(db), t = performance.now();
-  const store = await openStore(db, search);
+  const db = opt('db') && resolve(opt('db')), ready = db && existsSync(db), t = performance.now(), store = await openStore(db);
   if (!ready) await fill(store, { backup: opt('backup'), exported: opt('export'), candidates: opt('candidates') });
-  const { routes } = await import(pathToFileURL(join(search, 'supabase/functions/board-v2/search.mjs')));
-  // What Search is still finishing, with the shape of the contract: a picture for each word, and words together with a picture.
-  const board = new Map((await store.rpc('tb2_board_list')).map((x) => [x.id, x])), ask = async (q) => (await store.rpc('tb2_search', { q, max_results: 200 })).map((r) => r.id);
-  const suggest = routes['GET /suggest'], find = routes['GET /search']; await ask('warm up');
-  const extra = { 'GET /suggest': async (a) => { const { words } = await suggest(a); return { words: typeof words[0] !== 'string' ? words : (await Promise.all(words.slice(0, 24).map(async (w) => { const x = board.get((await ask(w))[0]); return x && { w, h: x.h, l: x.l }; }))).filter(Boolean) }; },
-    'GET /search': async (a) => { const like = a.url.searchParams.get('like'), { ids } = await find(a); if (!like || find.toString().includes('like')) return { ids }; const near = await store.rpc('tb2_similar_to', { item: like }); return { ids: [...near.filter((i) => ids.includes(i)), ...ids.filter((i) => i !== like && !near.includes(i))] }; } };
-  const site = await serveSite({ store, routes: { ...routes, ...extra }, light: opt('light'), pictures: (opt('pictures', '')).split(',').filter(Boolean), port: Number(opt('port', 8130)), delay: Number(opt('delay', 0)) });
+  await store.rpc('tb2_search', { q: 'warm up', max_results: 1 });
+  const site = await serveSite({ store, light: opt('light'), pictures: (opt('pictures', '')).split(',').filter(Boolean), port: Number(opt('port', 8130)), delay: Number(opt('delay', 0)) });
   console.log(`${site.url}  token ${TOKEN}  ready in ${Math.round(performance.now() - t)} ms`);
 }

@@ -5,7 +5,7 @@ import * as inbox from './inbox.js';
 import { hold, owner, token, setToken } from './api.js';
 import { Steps, START } from './steps.js';
 import { h, ico, btn, colour, COLOURS, tagName, slug, facts } from './parts.js';
-import { picture, large, png, sharpen, start } from './pictures.js';
+import { picture, large, png, sharpen, rest, carry } from './pictures.js';
 
 const UNDO = 5000, SCREENFUL = 60;
 const still = matchMedia('(prefers-reduced-motion:reduce)'), small = matchMedia('(max-width:760px)');
@@ -19,6 +19,8 @@ export class App {
     addEventListener('resize', () => { if (innerWidth !== this.width) { this.width = innerWidth; this.resized(); } }); this.width = innerWidth;
     small.addEventListener('change', () => { this.pool.clear(); this.draw(); });
     root.addEventListener('click', (e) => this.pressed(e));
+    root.addEventListener('dragstart', (e) => { const box = e.target.closest?.('[data-id],[data-pic]'), x = box && this.get(box.dataset.id || box.dataset.pic); if (x) carry(e.dataTransfer, x, slug(x.t || '') || x.id); });
+    addEventListener('scroll', rest, { passive: true });
     for (const kind of ['pointerover', 'focusin', 'pointerdown']) root.addEventListener(kind, (e) => this.guess(e), { passive: true });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (Date.now() - this.at > 20000) this.refresh(); } else if (this.s.view === 'inbox') inbox.leave(); });
     this.start();
@@ -30,18 +32,18 @@ export class App {
   // ---------- the start: what the last visit left, and what is new behind ----------
   async start() {
     if (board.remembered()) this.show(this.steps.y); else this.loading();
-    await this.refresh(true); board.suggest((words) => { this.words = words; });
+    await this.refresh(true); board.suggest((words) => { this.words = words; if (this.asking) this.offer(); });
   }
   async refresh(first) {
     this.at = Date.now(); this.inboxNow();
     try {
-      const empty = !board.all().length, changed = await board.load(empty && (() => this.show(this.steps.y)));
-      if (changed) empty ? this.show(Math.max(scrollY, this.steps.y)) : this.renew();
+      const empty = !board.all().length, changed = await board.load(empty && (() => { if (this.s.view !== 'inbox') this.show(this.steps.y); }));
+      if (changed) empty && this.s.view !== 'inbox' ? this.show(Math.max(scrollY, this.steps.y)) : this.renew();
     } catch { if (!board.all().length) this.root.classList.add('off'), this.none('No connection', 'Retry', () => { this.root.classList.remove('off'); this.loading(); this.refresh(true); }); else if (first) this.say('No connection'); }
   }
   async inboxNow() { try { if (await inbox.load()) this.s.view === 'inbox' && !this.page.length ? this.draw() : this.count(); } catch { /* the next time */ } }
   async openInbox() { if (!token() && !(await this.signIn())) return; this.go({ ...START, view: 'inbox' }); this.inboxNow(); }
-  get(id) { return board.get1(id) || inbox.get(id); }
+  get(id) { return board.get1(id) || inbox.get(id) || board.binned(id); }
 
   // ---------- where he is ----------
   /** A step more; `same` stays on the one he is on. */
@@ -51,12 +53,12 @@ export class App {
   }
   /** A step he comes back to, where he left it. */
   show(y) {
-    const from = this.shown, on = this.s.trail.filter((id) => board.get1(id)); if (this.view === 'inbox' && this.s.view !== 'inbox') inbox.leave();
+    const had = this.focused, from = this.shown, on = this.s.trail.filter((id) => board.get1(id)); if (this.view === 'inbox' && this.s.view !== 'inbox') inbox.leave();
     if (board.whole && (on.length < this.s.trail.length || (this.s.one && !board.get1(this.s.one)))) this.steps.go({ trail: on, one: null }, true); // it is not on the board any more
-    this.$('.solo')?.remove(); this.shut?.(); this.draw(y); document.title = this.title;
-    if (this.keys && from && from !== this.shown && !this.s.one) this.$(`.t[data-id="${from}"] .open`)?.focus({ preventScroll: true });
+    this.$('.solo')?.remove(); this.draw(y); document.title = this.title; if (from === this.shown) this.focus(had);
+    if (this.keys && from && from !== this.shown && !this.s.one && document.activeElement === document.body) this.$(`.t[data-id="${from}"] .open`)?.focus({ preventScroll: true });
   }
-  back() { this.steps.first ? this.home() : history.back(); }
+  back() { if (!this.steps.first) history.back(); else if (this.s.one) this.go({ one: null, trail: this.top ? this.s.trail : [this.s.one] }, true); else this.home(); }
   home() { if (this.dirty || this.s.seed) this.go({ ...START }); else { scrollTo(0, 0); this.draw(); } }
   find(q) { board.remember(q); this.go({ ...START, q }); }
   open(id) { this.go({ ...START, trail: [...this.s.trail.filter((t) => t !== id && board.get1(t)), id].slice(-12) }); }
@@ -69,18 +71,19 @@ export class App {
   list() {
     const { q, saved, seed } = this.s, top = this.top, words = q.trim(), here = (ids) => ids.filter((id) => id !== top && board.get1(id) && (!saved || top || board.isSaved(id)));
     if (!words && !top) return here(seed ? board.shuffled(seed) : board.all().map((x) => x.id));
+    if (!top && board.isBin(words)) { const bin = board.deleted(), known = board.known(bin); return known ? known.ids.filter(board.binned) : bin.then(({ ids }) => ids); }
     const answer = words ? board.search(words, top) : board.similar(top), known = board.known(answer);
     return known ? here(known.ids) : answer.then(({ ids }) => here(ids));
   }
 
   // ---------- one thumbnail ----------
-  tile(id, { high, later } = {}) {
+  tile(id) {
     if (!id) return h('div.t');
-    const x = this.get(id), t = board.test(id)?.letter; let e = this.pool.get(id);
-    if (!e || e.hash !== x.h) {
-      e = h('div.t', { 'data-id': id, style: `background:#${x.k || '1a1a1c'}` }, picture(x, this.phone ? 320 : this.cell * devicePixelRatio, { high, later }), h('button.open', { 'aria-label': x.t || x.c }), t && h('span.ab', {}, t), this.keeper(id)); e.hash = x.h;
-    } else { this.pool.delete(id); e.classList.remove('yes'); this.keep(e.querySelector('.keep')); }
-    if (!later) start(e); this.pool.set(id, e); if (this.pool.size > 700) { const old = this.pool.entries().next().value; if (!old[1].isConnected) this.pool.delete(old[0]); }
+    const x = this.get(id), t = board.test(id)?.letter, bin = !board.get1(id), key = `${x.h}${t || ''}${bin}`; let e = this.pool.get(id);
+    if (!e || e.key !== key) {
+      e = h('div.t', { 'data-id': id, draggable: !this.phone && 'true', style: `background:#${x.k || '1a1a1c'}` }, picture(x, this.phone ? 320 : this.cell * devicePixelRatio, { later: true }), h('button.open', { 'aria-label': x.t || x.c }), t && h('span.ab', {}, t), bin ? btn('undo', 'Restore', () => this.restore(id), '.keep.on') : this.keeper(id)); e.key = key;
+    } else { this.pool.delete(id); if (!bin) this.keep(e.querySelector('.keep')); }
+    this.pool.set(id, e); if (this.pool.size > 700) { const old = this.pool.entries().next().value; if (!old[1].isConnected) this.pool.delete(old[0]); }
     return e;
   }
   pressed(e) { const b = e.target.closest?.('.t[data-id] > .open'); if (b) { this.from = b.getBoundingClientRect(); this.pick(b.parentElement.dataset.id, b); } }
@@ -109,6 +112,7 @@ export class App {
     if (here) this.steps.first ? this.go({ ...START }, true) : history.back(); else this.renew();
     this.say('Deleted', () => { if (!held.undo()) return; undo(); if (here) { this.go(at); scrollTo(0, was); } else this.renew(); });
   }
+  async restore(id) { try { await board.restore(id); this.renew(); this.say('Restored'); this.refresh(); } catch (error) { if (error.status !== 401) this.say('Not restored'); } }
   async copy(id) {
     try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png(this.get(id)) })]); this.say('Copied'); } catch { this.say('Not copied'); }
   }
@@ -121,7 +125,7 @@ export class App {
   }
   palette(id, known) {
     const parts = known?.palette?.filter(([, share]) => share > 0.025).slice(0, 6); if (!parts?.length) return h('div.pal', { style: `background:#${this.get(id).k || '1a1a1c'}` });
-    return h('div.pal', {}, parts.map(([hex, share]) => { const name = colour(hex); return h('button', { style: `background:#${hex};flex-grow:${share * 100}`, 'aria-label': name, title: name, onclick: () => this.find(name) }); }));
+    return h('div.pal', {}, parts.map(([hex, share]) => { const name = colour(hex); return h('button', { style: `background:#${hex};flex-grow:${share * 100}`, 'aria-label': name, onclick: () => this.find(`#${hex}`) }); }));
   }
   variants(id, open) { const all = board.test(id)?.all; return all && h('div.vars', {}, all.map((v) => h('button', { 'aria-label': `Thumbnail ${board.test(v).letter}`, 'aria-current': String(v === id), onclick: () => open(v) }, picture(this.get(v), 320)))); }
   tags(id, known) {
@@ -141,7 +145,7 @@ export class App {
   // ---------- alone, as large as it goes ----------
   solo(id) {
     const was = this.$('.solo'); if (!was) this.kept = document.activeElement;
-    const box = h('div.solo', { role: 'dialog', 'aria-label': this.get(id).t, tabindex: '-1', 'data-id': id, onclick: () => this.shut() }, large(this.get(id)));
+    const box = h('div.solo', { role: 'dialog', 'aria-label': this.get(id).t, tabindex: '-1', 'data-pic': id, onclick: () => this.shut() }, large(this.get(id)));
     was?.remove(); this.root.append(box); box.focus({ preventScroll: true });
   }
   shut() { const box = this.$('.solo'); if (!box) return; box.remove(); if (this.kept?.isConnected) this.kept.focus({ preventScroll: true }); this.kept = null; }
@@ -153,7 +157,7 @@ export class App {
 
   // ---------- the search box ----------
   swatches() { return COLOURS.map(([name, hex]) => h('button.sw', { style: `background:#${hex}`, 'aria-label': name, title: name[0].toUpperCase() + name.slice(1), onclick: () => this.find(name) })); }
-  recents(n) { const all = board.recent().slice(0, n); return all.length > 0 && h('div.rcs', {}, all.map((q) => h('button.rc', { onclick: () => this.find(q) }, ico('clock'), q))); }
+  recents(n) { const all = board.recent().slice(0, n); return all.length > 0 && h('div.rcs', {}, all.map((q) => h('button.rc', { onclick: () => this.find(q) }, /^#[0-9a-f]{6}$/i.test(q) ? h('i', { style: `background:${q}` }) : ico('clock'), q))); }
   ideas(n) { return (this.words || []).slice(0, n).map((x) => h('button', { onclick: () => this.find(x.w) }, picture({ ...x, t: '' }, 320, { high: true }), h('span', {}, x.w))); }
   typing(q) {
     clearTimeout(this.later); this.later = setTimeout(() => { if (q.trim() === this.s.q.trim()) return; const same = this.typed; this.typed = true; this.go({ q, one: null, seed: 0, view: 'board' }, same); if (same) scrollTo(0, 0); }, 140);
@@ -216,9 +220,9 @@ export class App {
   }
 
   // ---------- a word when something happened ----------
-  say(text, undo) {
-    this.$('.toast')?.remove(); clearTimeout(this.saying); const t = h('div.toast.glass', { role: 'status' }, text, undo && h('button.b', { onclick: () => { t.remove(); undo(); } }, 'Undo'));
-    this.root.append(t); this.saying = setTimeout(() => t.remove(), undo ? UNDO : 2500);
+  say(text, act, name = 'Undo') {
+    this.$('.toast')?.remove(); clearTimeout(this.saying); const t = h('div.toast.glass', { role: 'status' }, text, act && h('button.b', { onclick: () => { t.remove(); act(); } }, name));
+    this.root.append(t); this.saying = setTimeout(() => t.remove(), act ? UNDO : 2500);
   }
   empty(text, label, fn) { return h('div.none', {}, text, h('button.b', { onclick: fn }, label)); }
   signIn() {
@@ -234,12 +238,14 @@ export class App {
   focusables() { return [...this.root.querySelectorAll('.t[data-id] > .open')].filter((b) => b.checkVisibility() && !b.closest('[inert]')); }
   step(dx, dy) { // to the nearest thumbnail that way, whatever the layout
     const all = this.focusables(), now = document.activeElement; if (!all.length) return;
-    const see = (b) => { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); };
+    const see = (b) => { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); this.moved(); };
     if (!all.includes(now)) return see(all.find((b) => b.getBoundingClientRect().bottom > 40) || all[0]);
     const middle = (b) => { const r = b.getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; }, [x, y] = middle(now); let best = null, low = Infinity;
     for (const b of all) { if (b === now) continue; const [u, v] = middle(b), along = (u - x) * dx + (v - y) * dy, off = Math.abs((u - x) * dy) + Math.abs((v - y) * dx); if (along > 6 && along + off * 2.5 < low) { low = along + off * 2.5; best = b; } }
     if (best) see(best);
   }
+  get focused() { return document.activeElement?.closest?.('.block .t[data-id]')?.dataset.id; }
+  focus(id) { if (id && document.activeElement === document.body) this.$(`.block .t[data-id="${id}"] > .open`)?.focus({ preventScroll: true }); }
   now() { return document.activeElement?.closest?.('.t[data-id]')?.dataset.id || this.s.one || this.s.trail.at(-1); }
   key(e) {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, on = document.activeElement, id = this.now(), in1 = this.s.view === 'inbox', way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
@@ -261,5 +267,5 @@ export class App {
     return false;
   }
   /** What the layer has to say. */
-  draw() {} resized() {} loading() {} none() {} count() {} renew() {}
+  draw() {} resized() {} loading() {} none() {} count() {} renew() {} moved() {} offer() {}
 }

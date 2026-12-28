@@ -7,6 +7,11 @@
 <meta name="theme-color" content="#09090a">
 <link rel="preconnect" href="https://zdodflwtphnzvfkuarmn.supabase.co" crossorigin>
 <link rel="preconnect" href="https://zdodflwtphnzvfkuarmn.supabase.co">
+<script>
+// The board is on its way before the code of the page is here. web/api.js takes the address from this line.
+window.TB2 = { host: /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '' : 'https://zdodflwtphnzvfkuarmn.supabase.co' };
+TB2.board = fetch(TB2.host + '/functions/v1/board-v2/board').catch(() => null);
+</script>
 <link rel="icon" href="web/logo/icon-32.png" sizes="32x32">
 <link rel="icon" href="web/logo/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="web/logo/apple-touch-icon.png">

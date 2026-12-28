@@ -3,6 +3,7 @@ import { get, read, mine, local } from './api.js';
 
 const CACHE = 'tb2-board', WORDS = 'tb2-suggest', ASKED = 'tb2-asked';
 let items = [], by = new Map(), tests = new Map(), version = null;
+export let edition = 0; // one more each time the list is another
 export let whole = false; // false while the first ones are here and the rest is coming
 const gone = new Set(); // deleted a moment ago: a list that was already on its way does not bring them back
 
@@ -12,7 +13,7 @@ export const test = (id) => tests.get(id); // { letter, all } when its video has
 export const isSaved = (id) => !!by.get(id)?.s;
 
 function take(list) {
-  items = list.filter((x) => !gone.has(x.id)); by = new Map(items.map((x) => [x.id, x])); tests = new Map();
+  edition++; items = list.filter((x) => !gone.has(x.id)); by = new Map(items.map((x) => [x.id, x])); tests = new Map();
   const videos = Map.groupBy ? Map.groupBy(items, (x) => x.v || x.id) : items.reduce((m, x) => m.set(x.v || x.id, [...(m.get(x.v || x.id) || []), x]), new Map());
   for (const group of videos.values()) {
     if (group.length < 2) continue;
@@ -35,7 +36,8 @@ function keep(same) { // he changed something here: the copy follows, and stops 
 
 /** Asks for the board. `early` gets the first ones while the rest is still coming. True when something changed. */
 export async function load(early) {
-  const response = await get('/board'), tag = response.headers.get('ETag');
+  const sent = globalThis.TB2?.board; if (sent) globalThis.TB2.board = null; // the one index.html asked for
+  const first = await sent, response = first?.ok ? first : await get('/board'), tag = response.headers.get('ETag');
   if (tag && tag === version) { response.body?.cancel(); return false; }
   take((early ? await stream(response, early) : await response.json()).items);
   version = tag; whole = true; keep(true); return true;
@@ -98,7 +100,20 @@ export function takeOut(id) {
 }
 
 /** The server has taken it off too: if he saves it again some day, it comes back. */
-export const taken = (id) => gone.delete(id);
+export const taken = (id) => { gone.delete(id); asked.delete('bin'); };
+
+// ---- What he deleted, for the day he misses one: he finds it by writing “deleted” or “borradas” ----
+let bin = new Map();
+export const isBin = (q) => /^(deleted|borrad[ao]s?|eliminad[ao]s?)$/i.test(q.trim());
+export const binned = (id) => bin.get(id);
+export function deleted() {
+  if (!asked.has('bin')) {
+    const answer = mine('/deleted').then(({ items: l }) => { bin = new Map(l.map((x) => [x.id, x])); return { ids: l.map((x) => x.id) }; });
+    asked.set('bin', answer); answer.then((value) => { answer.value = value; }, () => asked.delete('bin'));
+  }
+  return asked.get('bin');
+}
+export async function restore(id) { await mine('/restore', { ids: [id] }); bin.delete(id); gone.delete(id); }
 
 /** Everything in an order that depends only on the seed: Back finds the same one. */
 export function shuffled(seed) {
