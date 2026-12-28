@@ -1,7 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { gzipSync } from 'node:zlib';
 import { compare } from '../pipeline/compare.mjs';
 import { openSearchStore } from '../pipeline/local-db.mjs';
 import { serve } from '../supabase/functions/board-v2/router.mjs';
@@ -31,7 +30,7 @@ before(async () => {
   Object.assign(globalThis, { addEventListener() {}, document: { addEventListener() {}, visibilityState: 'visible' }, localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) } });
   globalThis.fetch = async (url, options) => {
     calls.push(String(url)); const file = String(url).match(/\/public\/search\/(.+)$/)?.[1];
-    if (file) { if (state.files === 'gone') return new Response('', { status: 404 }); if (state.files === 'late') await state.wait; if (file === 'board.bin') return new Response(state.lent); return new Response(file === 'now.json' ? JSON.stringify(state.now) : await readFile(EXAMPLE + state.real(file))); }
+    if (file) { if (state.files === 'gone') return new Response('', { status: 404 }); if (state.files === 'late') await state.wait; return new Response(file === 'now.json' ? JSON.stringify(state.now) : await readFile(EXAMPLE + state.real(file))); }
     if (state.slow) await new Promise((r) => setTimeout(r, state.slow)); return api(new Request(new URL(url, 'http://x.test'), options));
   };
   state.real = (name) => name.replace(/^new-/, ''); kept.set('tb-auth-token', 't'); board = await import('../web/board.js'); quick = await import('../web/search/quick.js');
@@ -40,12 +39,12 @@ after(async () => { globalThis.fetch = realFetch; await store?.db.close(); });
 const asked = (what) => calls.filter((c) => c.includes(what)).length, database = async (q) => (await store.rpc('tb2_search', { q })).map((r) => r.id), later = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 
 test('without the files the server goes on answering', async () => {
-  await board.load(); await quick.refresh(); assert.equal(board.quick(), false);
+  await board.load(); await quick.refresh(null); assert.equal(board.quick(), false);
   const { ids } = await board.search('red'); assert.ok(ids.length > 3); assert.deepEqual(ids, await database('red')); assert.equal(asked('/search?q=red'), 1);
   assert.equal(board.known(board.search('red')).ids.length, ids.length); assert.equal(asked('/search?q=red'), 1);
 });
 test('while they are on their way, the first one to answer; and then nothing is asked', async () => {
-  let go; state.wait = new Promise((r) => { go = r; }); state.files = 'late'; const coming = quick.refresh(); await later();
+  let go; state.wait = new Promise((r) => { go = r; }); state.files = 'late'; const coming = quick.refresh(state.now); await later();
   assert.deepEqual((await board.search('blue')).ids, await database('blue')); assert.equal(asked('/search?q=blue'), 1); // the server was faster
   state.slow = 3000; const waiting = board.search('flecha'); assert.equal(board.search('flecha'), waiting); assert.equal(board.known(waiting), undefined); go(); // and now it does not answer
   assert.deepEqual((await waiting).ids, await database('flecha')); assert.equal(waiting.value.ids.length, (await waiting).ids.length); state.slow = 0; assert.equal(board.quick(), true); await coming;
@@ -57,19 +56,12 @@ test('what he changes counts at once: stars, tags, and what he deletes', async (
   board.rate('example0003', 4).catch(() => {}); assert.equal(n('stars', 4), 1); assert.equal(n('stars', 0), 89);
   const { ids } = await board.search('flecha'), undo = board.takeOut(ids[0]); assert.ok(!board.known(board.search('flecha')).ids.includes(ids[0])); undo(); assert.deepEqual(board.known(board.search('flecha')).ids, ids);
   await board.tag('example0003', ['mine', 'other']); assert.equal(n('tags', 'mine'), 2); assert.equal(n('tags', 'other'), 1); await later(); assert.equal(calls.slice(before).filter((c) => /search|filters/.test(c)).length, 0);
-  await quick.refresh(); assert.equal(n('tags', 'mine'), 2, 'a list from before does not undo it');
+  await quick.refresh(state.now); assert.equal(n('tags', 'mine'), 2, 'a list from before does not undo it');
 });
 test('a newer file is taken as soon as it is there, and one that breaks changes nothing', async () => {
-  const before = asked('.bin'); await quick.refresh(); assert.equal(asked('.bin'), before, 'the same one is not brought again');
-  state.now = { ...state.now, index: 'new-' + state.now.index }; await quick.refresh(); assert.equal(asked('/new-'), 1); assert.equal(JSON.parse(kept.get('tb2-search')).index, state.now.index);
-  state.now = { ...state.now, index: 'nothing.bin' }; await quick.refresh(); assert.deepEqual(board.known(board.search('flecha')).ids, await database('flecha')); assert.match(kept.get('tb2-search'), /new-/, 'the next visit begins with one that works');
-});
-test('on the first visit the list of the Mac stands in for the one of the server, that takes some seconds', async () => {
-  const list = (await (await fetch('/functions/v1/board-v2/board')).json()).items; kept.clear(); state.now = { ...JSON.parse(await readFile(EXAMPLE + 'now.json')), board: 'board.bin' }; state.lent = gzipSync(JSON.stringify(list.slice(3).reverse()));
-  globalThis.TB2 = { top: Promise.resolve(new Response(JSON.stringify({ items: list.slice(0, 5) }))), board: new Promise((r) => setTimeout(async () => r(await fetch('/functions/v1/board-v2/board')), 1500)) };
-  const first = await import('../web/board.js?first'), early = new Promise((done) => first.load(done)); await early; assert.equal(first.whole, false); assert.equal(first.all().length, 5);
-  await first.complete(); assert.equal(first.whole, true); assert.deepEqual(first.all().slice(0, 5).map((x) => x.id), list.slice(0, 5).map((x) => x.id)); assert.equal(new Set(first.all().map((x) => x.id)).size, 90); await later(260); assert.equal(JSON.parse(kept.get('tb2-board')).version, null, 'the next visit begins with it, and asks for the one of the server');
-  await first.load(); assert.deepEqual(first.all().map((x) => x.id), list.map((x) => x.id)); delete globalThis.TB2;
+  const before = asked('.bin'); await quick.refresh(state.now); assert.equal(asked('.bin'), before, 'the same one is not brought again');
+  state.now = { ...state.now, index: 'new-' + state.now.index }; await quick.refresh(state.now); assert.equal(asked('/new-'), 1); assert.equal(JSON.parse(kept.get('tb2-search')).index, state.now.index);
+  state.now = { ...state.now, index: 'nothing.bin' }; await quick.refresh(state.now); assert.deepEqual(board.known(board.search('flecha')).ids, await database('flecha')); assert.match(kept.get('tb2-search'), /new-/, 'the next visit begins with one that works');
 });
 test('the tags put by hand, for the page; and before their migration', async () => {
   const get = (s) => serve({ store: s, authToken: 't', routes })(new Request('http://x.test/functions/v1/board-v2/tags')); assert.deepEqual(await (await get(store)).json(), { items: [['example0007', ['mine']]] });

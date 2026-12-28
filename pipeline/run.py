@@ -10,6 +10,7 @@ import argparse, fcntl, os, sys, tempfile, time
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from pack import near
 from store import MODELS, Store
 from upload import Server, tables, update
 
@@ -48,6 +49,7 @@ def main():
     lock = open(store.folder / "run.lock", "w")
     try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError: return                                  # the previous run is still working
+    near(store, server)
     if not a.all:
         waiting = store.waiting()                                   # what failed a moment ago waits for its turn
         if store.finished() and not [t for t in server.rpc("tb2_todo") if t["hash"] not in waiting]: return

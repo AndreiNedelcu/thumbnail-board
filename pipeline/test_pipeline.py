@@ -127,16 +127,27 @@ class Pack(unittest.TestCase):
 
     def test_first_the_files_and_then_the_word_that_they_are_there(self):
         class Fake:
-            def __init__(s): s.kept, s.did, s.list = {}, [], [{"id": "a"}]
+            def __init__(s): s.kept, s.did = {}, []
             def file(s, bucket, name, data, type, cache): s.kept[name] = data; s.did.append((name, cache))
             def public(s, bucket, name): return s.kept[name]
             def erase(s, bucket, name): del s.kept[name]
-            def rpc(s, name): return s.list
+            def rpc(s, name, files): assert name == "tb2_files_set" and all(f in s.kept for f in files.values()); s.did.append((name, files))
         with tempfile.TemporaryDirectory() as f:
             s, server, quiet = Store(f), Fake(), lambda *a: None; _, records, ideas, known = example.rows(s); send = lambda some: pack.publish(s, server, some, ideas, known, quiet)
-            self.assertEqual(send(records), 3); self.assertEqual([c for _, c in server.did], [pack.YEAR] * 3 + ["no-cache"]); self.assertEqual(server.did[-1][0], "now.json"); self.assertEqual(send(records), 0); self.assertEqual(len(server.did), 4)
+            self.assertEqual(send(records), 2); self.assertEqual([c for _, c in server.did[:-1]], [pack.YEAR] * 2); self.assertEqual(server.did[-1][0], "tb2_files_set", "it is said when they are there"); self.assertEqual(send(records), 0); self.assertEqual(len(server.did), 3)
             for n in range(6): records[n]["palette"] = records[n + 9]["palette"]; self.assertEqual(send(records), 1)
-            now = json.loads(server.kept["now.json"]); self.assertIn(now["index"], server.kept); self.assertIn(now["looks"], server.kept); self.assertEqual(json.loads(gzip.decompress(server.kept[now["board"]])), server.list); self.assertEqual(len(server.kept), 8, "now.json, the three in use and four before")
+            now = server.did[-1][1]; self.assertIn(now["index"], server.kept); self.assertIn(now["looks"], server.kept); self.assertEqual(len(server.kept), 6, "the two in use and four before")
+
+    def test_what_a_visit_draws_first_is_asked_for_once_a_day(self):
+        class Fake:
+            now, asked = {"board": "b.bin", "index": "i.bin", "items": [{"id": "a", "h": "1", "l": 1}, {"id": "b", "h": "2"}], "words": [{"w": "x", "h": "3", "l": 1}]}, []
+            def public(s, bucket, name):
+                s.asked.append(name)
+                if name == "i.bin": raise OSError()
+                return json.dumps(s.now).encode()
+        with tempfile.TemporaryDirectory() as f:
+            s, server = Store(f), Fake(); self.assertEqual(pack.near(s, server), 4); self.assertEqual(server.asked, ["now.json", "b.bin", "i.bin", "w320/1.webp", "w320/3.webp", "w640/1.webp"])
+            server.asked.clear(); self.assertEqual(pack.near(s, server), 0); self.assertEqual(server.asked, ["now.json", "i.bin"], "and again what did not come")
 
 
 class Kept(unittest.TestCase):

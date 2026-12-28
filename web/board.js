@@ -1,23 +1,13 @@
 // The board in memory: what there is, what is saved, what is like what. The page draws; nothing here touches the document.
-import { get, read, mine, local } from './api.js';
+import { PICTURES, get, read, mine, local } from './api.js';
 import { params } from './steps.js';
 import { openTones } from './tones.js';
 
-// The search answers here, in some milliseconds, as soon as its files have come (web/search/quick.js): after the first thumbnails, and with nothing of it before them.
-let finder = null, bringing = null, tried = null, arrived, lent; const soon = new Promise((done) => { arrived = done; }), loan = new Promise((done) => { lent = done; });
-function bring() {
-  bringing ||= import('./search/quick.js').then((m) => { m.tell({ arrived() { finder = m; arrived(); }, waiting: () => !whole, lend }); return m; });
-  tried = bringing.then((m) => { m.board(items); return m.refresh(); }).catch(() => { if (!finder) bringing = null; });
-}
-/** The list as the Mac left it, behind the first ones: on the first visit, the one of the server takes some seconds and a search needs all of them. */
-function lend(list) { if (whole) return; const here = new Set(items.map((x) => x.id)); take([...items, ...list.filter((x) => !here.has(x.id))]); whole = true; keep(); lent(); }
-
-const CACHE = 'tb2-board', WORDS = 'tb2-suggest', OFFERS = 'tb2-offers', ASKED = 'tb2-asked';
-let items = [], by = new Map(), tests = new Map(), version = null;
+const FILES = PICTURES.replace(/thumbnails$/, 'search'), CACHE = 'tb2-board', HIS = 'tb2-his', WORDS = 'tb2-suggest', OFFERS = 'tb2-offers', ASKED = 'tb2-asked';
+let list = { version: null, at: 0, items: [] }, given = null; // the list as it came, and the stars, that come apart: [[id, n], …]
+let items = [], by = new Map(), tests = new Map(); // the same with what he has done since
 export let edition = 0; // one more each time the list is another
 export let whole = false; // false while the first ones are here and the rest is coming
-const gone = new Set(); // deleted a moment ago: a list that was already on its way does not bring them back
-const chosen = new Map(); // `id field` → { id, field, value, until } the same, for what he saved and the stars he gave
 
 export const all = () => items;
 export const get1 = (id) => by.get(id);
@@ -26,42 +16,92 @@ export const isSaved = (id) => !!by.get(id)?.s;
 export const stars = (id) => by.get(id)?.r || 0;
 const set = (x, field, value) => { if (value) x[field] = value; else delete x[field]; };
 
-function take(list) {
-  edition++; items = list.filter((x) => !gone.has(x.id)); by = new Map(items.map((x) => [x.id, x])); for (const { id, field, value } of chosen.values()) if (by.has(id)) set(by.get(id), field, value); tests = new Map();
+// ---- What he does, until the list that comes knows it ----
+// `id field` → { id, field, value, at, done }: s, saved; r, stars; gone, deleted; new, kept in the inbox. `done`: when the server had it. It stays in this
+// browser too: a list written before does not undo it, nor in the next visit.
+const his = new Map(), LOST = 120000; // ms: the page was closed before knowing, and by then it got there or it did not
+function change(id, field, value) { const c = { id, field, value, at: Date.now() }; his.set(`${id} ${field}`, c); note(); return c; }
+function done(c) { if (c) { c.done = Date.now(); note(); } }
+const note = () => local.set(HIS, [...his.values()]);
+/** Everything that got there before that moment is in the list and the stars that have come: from here on, what they say. */
+function settle(since) { let n = 0; for (const [key, c] of his) if (c.done <= since) { his.delete(key); sure.delete(key); n++; } if (n) note(); }
+
+/** Puts the list and what he has done together. True when something is seen that was not. */
+function compose() {
+  const rated = given && new Map(given), here = new Set(list.items.map((x) => x.id)), kept = [...his.values()].filter((c) => c.field === 'new' && !here.has(c.id)).map((c) => c.value);
+  const next = [...kept, ...list.items].filter((x) => !his.has(`${x.id} gone`)).map((x) => ({ ...x, ...(rated?.has(x.id) && { r: rated.get(x.id) }) })), at = new Map(next.map((x) => [x.id, x]));
+  for (const { id, field, value } of his.values()) if ((field === 's' || field === 'r') && at.has(id)) set(at.get(id), field, value);
+  const same = (a, b) => { const k = Object.keys(a); return k.length === Object.keys(b).length && k.every((f) => a[f] === b[f]); };
+  if (next.length === items.length && next.every((x, n) => same(x, items[n]))) return false;
+  edition++; items = next; by = at; tests = new Map();
   const videos = Map.groupBy ? Map.groupBy(items, (x) => x.v || x.id) : items.reduce((m, x) => m.set(x.v || x.id, [...(m.get(x.v || x.id) || []), x]), new Map());
   for (const group of videos.values()) {
     if (group.length < 2) continue;
     const ids = group.sort((a, b) => !!a.v - !!b.v).map((x) => x.id);
     ids.forEach((id, n) => tests.set(id, { letter: String.fromCharCode(65 + n), all: ids }));
   }
-  finder ? finder.board(items) : bringing?.then((m) => m.board(items), () => {});
+  finder ? finder.board(items) : bringing?.then((m) => m.board(items), () => {}); return true;
 }
 
+// ---- Where the list comes from ----
+// From files behind the CDN (supabase/functions/board-v2/publish.mjs), so that no visit waits for the database: `now.json` has the first ones, and says which file
+// has them all. With them on the screen, one small answer of the database, /now: whether there is something newer, and the stars. Without the files, /board.
 /** The copy of the last visit, to paint without waiting for anybody. */
 export function remembered() {
-  const kept = local.get(CACHE);
-  if (!Array.isArray(kept?.items)) return false;
-  version = kept.version; take(kept.items); return whole = true;
+  for (const c of local.get(HIS) || []) if (!his.has(`${c.id} ${c.field}`)) his.set(`${c.id} ${c.field}`, { ...c, done: c.done ?? c.at + LOST });
+  const kept = local.get(CACHE); if (!Array.isArray(kept?.items)) return false;
+  list = { version: kept.version, at: kept.at || 0, items: kept.items }; given = kept.stars || null; compose(); return whole = true;
 }
-let writing;
-function keep(same) { // he changed something here: the copy follows, and stops being the one of the server
-  if (!same) version = null;
-  clearTimeout(writing); writing = setTimeout(() => local.set(CACHE, { version, items }), 200);
+let writing; function keep() { clearTimeout(writing); writing = setTimeout(() => local.set(CACHE, { ...list, stars: given }), 200); }
+function take(next) { const was = whole; list = next; whole = 'version' in next; if (whole) keep(); return compose() || whole !== was; }
+
+export const unzip = (response) => new Response(response.body.pipeThrough(new DecompressionStream('gzip')));
+let pointing = null;
+/** What now.json says, asked for once a visit; index.html does it before this code is here. Null without it. */
+function pointer() {
+  const sent = globalThis.TB2?.now; if (sent) globalThis.TB2.now = null;
+  return pointing ||= Promise.resolve(sent || fetch(`${FILES}/now.json`, { cache: 'no-cache' })).then((r) => (r?.ok && globalThis.DecompressionStream ? r.json() : null)).catch(() => null).then((now) => (now?.board ? now : (pointing = null)));
+}
+/** The list of that file, when it is not the one here. An older one is left: the CDN takes up to a minute to know of the last. */
+async function newer({ board: name, at }) {
+  if (whole && name === list.version) { list.at = Math.max(list.at, at); return false; } if (whole && at < list.at) return false;
+  const response = await fetch(`${FILES}/${name}`); if (!response.ok) throw new Error(`${name}: ${response.status}`);
+  return take({ version: name, at, items: await unzip(response).json() });
 }
 
-let coming = null;
+let coming = null, filed = false, again, told = () => {}; const ROUNDS = 6;
+/** Hears that the list is another when nobody was waiting for it. */
+export function tell(changed) { told = changed; }
 /** Asks for the board. `early` hears that the first ones are here, when the rest is still coming. True when something changed. */
-export function load(early) { bring(); return coming ||= ask(early).finally(() => { coming = null; }); }
+export function load(early) { return coming ||= ask(early).finally(() => { coming = null; }); }
 /** For what needs all of them: a search, a shuffle, the saved ones. */
-export const complete = () => (whole ? Promise.resolve() : Promise.race([load(), loan]));
+export const complete = () => (whole ? Promise.resolve() : load());
 async function ask(early) {
-  const { top, board: sent } = globalThis.TB2 || {}, since = sent ? 0 : performance.now(); if (sent) globalThis.TB2.top = globalThis.TB2.board = null; // the ones index.html asked for
-  if (early) top?.then((r) => (r?.ok ? r.json() : null)).then((first) => { if (first?.items.length && !whole) { take(first.items); early(); } }).catch(() => {}); // without them, the whole list
-  const first = await sent, response = first?.ok ? first : await get('/board'), tag = response.headers.get('ETag');
-  if (tag && tag === version) { response.body?.cancel(); return false; }
-  const { items: list } = await response.json();
-  for (const [key, his] of chosen) if (his.until < since) chosen.delete(key); // this list already knows
-  take(list); version = tag; whole = true; keep(true); return true;
+  if (filed) return news();
+  bring(pointer()); const now = await pointer(); if (!now) return fromServer(early);
+  if (!whole) { take({ at: now.at, items: now.items }); early?.(); }
+  try { const changed = await newer(now); filed = true; later(); return changed; } catch { return fromServer(); }
+}
+/** From the database. While a newer list is being written, again in a moment. */
+async function news(round = 0) {
+  clearTimeout(again); const since = Date.now(), now = await read('/now'); let changed = await newer(now); given = now.stars;
+  if (!now.busy) settle(since); else if (round < ROUNDS) later(round + 1);
+  if (compose()) changed = true; keep(); if (now.index !== indexed) bring(now); return changed;
+}
+function later(round = 0) { clearTimeout(again); again = setTimeout(() => news(round).then((changed) => { if (changed) told(); }).catch(() => {}), round && 500 * 2 ** round); }
+async function fromServer(early) {
+  if (early && !whole) read('/board?top=60').then(({ items: first }) => { if (first.length && !whole) { take({ items: first }); early(); } }).catch(() => {}); // without them, the whole list
+  const since = Date.now(), response = await get('/board'), version = response.headers.get('ETag'), same = version && version === list.version;
+  if (same) response.body?.cancel(); const next = same ? list : { version, at: 0, items: (await response.json()).items };
+  given = null; settle(since); return take(next);
+}
+
+// The search answers here, in some milliseconds, as soon as its files have come (web/search/quick.js): after the first thumbnails, and with nothing of it before them.
+let finder = null, bringing = null, tried = null, indexed = null, arrived; const soon = new Promise((ok) => { arrived = ok; });
+function bring(now) {
+  Promise.resolve(now).then((n) => { indexed = n?.index; });
+  bringing ||= import('./search/quick.js').then((m) => { m.tell({ arrived() { finder = m; arrived(); } }); return m; });
+  tried = bringing.then((m) => { m.board(items); return m.refresh(now); }, () => { bringing = null; }).then(() => { if (!finder) indexed = null; }); // the next time, again
 }
 
 // ---- What the server knows of each one, asked once ----
@@ -106,20 +146,19 @@ export function ahead(id) { similar(id).catch(() => {}); item(id).catch(() => {}
 /** Words worth offering, each with a picture. From the last visit first. */
 export async function suggest(changed) {
   const kept = local.get(WORDS); if (kept) changed(kept);
-  try { const { words } = await read('/suggest'); if (JSON.stringify(words) !== JSON.stringify(kept)) { local.set(WORDS, words); changed(words); } } catch { /* the box opens without them */ }
+  try { const words = (await pointer())?.words || (await read('/suggest')).words; if (JSON.stringify(words) !== JSON.stringify(kept)) { local.set(WORDS, words); changed(words); } } catch { /* the box opens without them */ }
 }
 export const recent = () => local.get(ASKED) || [];
 export function remember(q) { const w = q.trim(); if (w) local.set(ASKED, [w, ...recent().filter((r) => r.toLowerCase() !== w.toLowerCase())].slice(0, 6)); }
 
 // ---- What he does with one ----
-const saving = new Map(), sure = new Map(); // what is on its way, and what the server had before
+const saving = new Map(), sure = new Map(); // what is on its way, and the last of his that got there
 /** At once here; the server hears it in order, one call at a time for each thumbnail and thing. */
 function put(id, field, value, path, body) {
-  const x = by.get(id), key = `${id} ${field}`; if (!x) return Promise.resolve(); if (!sure.has(key)) sure.set(key, x[field]);
-  const his = { id, field, value, until: Infinity }; chosen.set(key, his); set(x, field, value); keep(); finder?.rated();
-  const next = (saving.get(key) || Promise.resolve()).catch(() => {}).then(() => mine(path, body)), last = () => saving.get(key) === next;
-  saving.set(key, next); next.then(() => { his.until = performance.now(); sure.set(key, value); if (last()) sure.delete(key); }, () => { if (chosen.get(key) === his) chosen.delete(key); });
-  return next.catch((error) => { if (last()) { const now = by.get(id); if (now) set(now, field, sure.get(key)); sure.delete(key); keep(); } throw error; });
+  const x = by.get(id), key = `${id} ${field}`; if (!x) return Promise.resolve();
+  const c = change(id, field, value); set(x, field, value); finder?.rated();
+  const next = (saving.get(key) || Promise.resolve()).catch(() => {}).then(() => mine(path, body)); saving.set(key, next);
+  return next.then(() => { sure.set(key, c); done(c); }, (error) => { if (his.get(key) === c) { sure.has(key) ? his.set(key, sure.get(key)) : his.delete(key); note(); compose(); } throw error; });
 }
 export const save = (id, saved) => put(id, 's', saved ? 1 : 0, '/save', { id, saved });
 export const rate = (id, n) => put(id, 'r', n, '/rate', { id, stars: n }).finally(() => { finder?.rated(); for (const k of asked.keys()) if (k.startsWith('/filters')) asked.delete(k); }); // the counts are others
@@ -127,15 +166,14 @@ export async function tag(id, tags) {
   const known = (await item(id)), before = known.tags; known.tags = tags; finder?.tag(id, tags);
   try { await mine('/tags', { id, tags }); } catch (error) { known.tags = before; finder?.tag(id, before); throw error; }
 }
+const undo = (...keys) => { for (const key of keys) his.delete(key); note(); compose(); };
 /** Takes it off the board here and gives back how to put it where it was. */
-export function takeOut(id) {
-  const at = items.findIndex((x) => x.id === id), x = items[at]; if (!x) return () => {};
-  gone.add(id); take(items); keep();
-  return () => { gone.delete(id); const list = [...items]; list.splice(at, 0, x); take(list); keep(); };
-}
-
+export function takeOut(id) { if (!by.has(id)) return () => {}; change(id, 'gone', 1); compose(); return () => undo(`${id} gone`); }
 /** The server has taken it off too: if he saves it again some day, it comes back. */
-export const taken = (id) => { gone.delete(id); asked.delete('bin'); };
+export const taken = (id) => { done(his.get(`${id} gone`)); asked.delete('bin'); };
+/** What he keeps in the inbox goes on the board at once. Gives back how to take it off again. */
+export function add(kept) { for (const { id, t, c, n, h, l } of kept) change(id, 'new', { id, t, c, n, h, l }); compose(); return () => undo(...kept.map((x) => `${x.id} new`)); }
+export const added = (ids) => { for (const id of ids) done(his.get(`${id} new`)); };
 
 // ---- What he deleted, for the day he misses one: he finds it by writing “deleted” or “borradas” ----
 let bin = new Map();
@@ -148,7 +186,7 @@ export function deleted() {
   }
   return asked.get('bin');
 }
-export async function restore(id) { const { missing } = await mine('/restore', { ids: [id] }); if (missing?.includes(id)) throw new Error('Its picture is gone'); bin.delete(id); gone.delete(id); }
+export async function restore(id) { const { missing } = await mine('/restore', { ids: [id] }); if (missing?.includes(id)) throw new Error('Its picture is gone'); bin.delete(id); undo(`${id} gone`); }
 
 /** Everything in an order that depends only on the seed: Back finds the same one. */
 export function shuffled(seed) {

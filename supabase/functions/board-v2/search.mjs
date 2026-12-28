@@ -1,6 +1,7 @@
 // What the site reads: the board, one search box, its filters, similar ones and the record of each thumbnail. And the stars.
 // The database works each answer out in one call (202612280002_v2_search.sql, 202612290001_v2_filters.sql); no model is needed online.
 import { Problem } from './router.mjs';
+import { routes as files } from './publish.mjs';
 
 /** What the filters offer, in the order they are shown: what is sent back, and how it is written. The rule of each one is in pipeline/filters.py, and web/search/search.js has them too. */
 export const OFFER = {
@@ -77,6 +78,8 @@ async function rate({ store, body }) {
 }
 
 export const routes = {
+  ...files,
+
   // ?top=60: only the first ones, for a browser that has no board kept. The page asks for the whole list at the same time.
   'GET /board': async ({ store, url }) => {
     const top = Math.min(200, Number.parseInt(url.searchParams.get('top'), 10) || 0);

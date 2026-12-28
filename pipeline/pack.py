@@ -2,12 +2,11 @@
 
 index   what each picture answers to, the words and the colours. Another one every time something changes, some 0.8 MB
 looks   how the pictures and the ideas look, some 1.8 MB. It stays as it is while what is new fits in the index
-board   the list of /board as it was then, some 0.3 MB: for the first visit of a browser, while the one of the server comes
 
-All are gzip, named by their content and never change; `now.json` says which ones are in use. The numbers of the looks are the very
-ones of the database (`Grid`), so that both put the pictures in the same order.
+Both are gzip, named by their content and never change. `now.json` says which ones are in use, and which one has the list of the board: the server writes it
+(supabase/functions/board-v2/publish.mjs). The numbers of the looks are the very ones of the database (`Grid`), so that both put the pictures in the same order.
 """
-import gzip, hashlib, json, struct
+import gzip, hashlib, json, struct, time
 
 import numpy as np
 
@@ -84,19 +83,33 @@ def pack(store, records, ideas, words):
 
 
 def publish(store, server, records, ideas, words, log=print):
-    """Leaves the files in the bucket, and only then says so. Without a server it only counts."""
-    files, now = pack(store, records, ideas, words)
-    if server: now["board"], files[now["board"]] = named(json.dumps(server.rpc("tb2_board_list"), ensure_ascii=False, separators=(",", ":")).encode())
-    sent = dict(store.rows("select key,digest from sent where tab=?", BUCKET))
+    """Leaves the files in the bucket, and only then says so: the database has `now.json` written again (tb2_files_set). Without a server it only counts."""
+    files, now = pack(store, records, ideas, words); sent = dict(store.rows("select key,digest from sent where tab=?", BUCKET))
     new = {n: d for n, d in files.items() if n not in sent}
     log(f"search: {', '.join(f'{k} {len(files[n]) / 1e6:.2f} MB' for k, n in now.items())}; {len(new)} to send")
     if not server or sent.get(NOW) == json.dumps(now): return len(new)
     for name, data in new.items():
         server.file(BUCKET, name, data, "application/octet-stream", YEAR); store.sent(BUCKET, name, "")
-    server.file(BUCKET, NOW, json.dumps(now).encode(), "application/json", "no-cache"); store.sent(BUCKET, NOW, json.dumps(now))
     for name in files:                                              # asked for once from here, the CDN near the owner has it when he comes
-        if hashlib.sha256(server.public(BUCKET, name)).hexdigest()[:20] != name[:20]: log("search:", name, "did not arrive whole")
+        if hashlib.sha256(server.public(BUCKET, name)).hexdigest()[:20] != name[:20]: store.unsent(BUCKET, name); raise RuntimeError(f"{name} did not arrive whole")
+    server.rpc("tb2_files_set", files=now); store.sent(BUCKET, NOW, json.dumps(now))
     # The ones before stay for a page that is opening with them; the older ones go.
     old = [n for n, in store.rows("select key from sent where tab=? and key<>? order by rowid desc", BUCKET, NOW) if n not in files]
     for name in old[4:]: server.erase(BUCKET, name); store.unsent(BUCKET, name)
     return len(new)
+
+
+def near(store, server):
+    """Asks for what a visit draws first, so that the CDN near the owner has it when he comes: what nobody has asked for there takes a second or two more.
+    `now.json` every time, that changes; the rest once a day."""
+    try: now = json.loads(server.public(BUCKET, NOW))
+    except Exception: return 0                                      # not there yet, or no connection
+    first = [("thumbnails", f"w{w}/{x['h']}.webp") for w, some in ((320, now["items"] + now["words"]), (640, now["items"])) for x in some if x.get("l")]
+    day = time.strftime("%F"); had = {k for k, in store.rows("select key from sent where tab='near' and digest=?", day)}; done = 0
+    for bucket, name in [(BUCKET, now[k]) for k in ("board", "index", "looks") if k in now] + first:
+        if name in had: continue
+        try: server.public(bucket, name)
+        except Exception: continue
+        store.sent("near", name, day); had.add(name); done += 1
+    with store.db: store.db.execute("delete from sent where tab='near' and digest<>?", (day,))
+    return done
