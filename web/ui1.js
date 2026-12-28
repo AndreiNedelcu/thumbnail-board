@@ -1,5 +1,6 @@
 // 1 · The stage. The one he picks stands in the middle of its own page, lit by its colour, and the one before and the one after
-// look in from the sides. On top, a row of things to look for, each with its picture.
+// look in from the sides; under it, one capsule with what it is and what he can do with it, and then the similar ones, as large as
+// on the wall. On top, a row of things to look for, each with its picture.
 import { Top, still } from './top.js';
 import * as board from './board.js';
 import { h, btn } from './parts.js';
@@ -9,7 +10,7 @@ export class Wall extends Top {
   get ui() { return '1'; }
   get alone() { return true; } // the one he picks takes the page
   arrange() {
-    this.bar = h('div.dock', {}, h('div.main', {}, this.nook = h('div.left', {}, this.title1, this.up), this.away, this.seek, this.menu), this.filters.el); this.strip = h('div.strip.scroll'); return [this.bar, this.strip];
+    this.bar = h('div.dock', {}, h('div.main', {}, this.nook = h('div.left', {}, this.title1), this.away, this.seek, this.menu, this.filters.el)); this.strip = h('div.strip.scroll'); return [this.bar, this.strip];
   }
   draw(y) {
     if (!this.picked) { super.draw(y); if (y !== undefined && this.s.view !== 'inbox') { scrollTo(0, y); this.grid.now(); } return; }
@@ -25,7 +26,7 @@ export class Wall extends Top {
     return [h('div.stage', {}, side(-1), shot, side(1)), about, near];
   }
   about(id, known) {
-    const x = this.get(id); return [this.who(x), this.rater(id, '.big'), h('div.do', {}, this.youtube(id), this.keepIt(id), this.copier(id), this.details(known), this.bin(id)), this.variants(id, (v) => this.swap(v)), h('div.marks', {}, known && this.tags(id, known), this.palette(id, known)), this.wide && this.record1(known)];
+    const x = this.get(id); return [h('div.capsule.glass', {}, this.who(x), this.rater(id, '.big'), h('div.do', {}, this.youtube(id), this.keepIt(id), this.copier(id), this.details(known), this.bin(id))), this.variants(id, (v) => this.swap(v)), this.wide && known && h('div.more1.glass', {}, h('div.marks', {}, this.tags(id, known), this.palette(id, known)), this.record1(known))];
   }
   /** The next one comes in from its side. */
   passed(way) { if (!still.matches) this.$('.stage').animate([{ transform: `translateX(${way * 34}%)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
@@ -35,5 +36,6 @@ export class Wall extends Top {
   set words(all) {
     this.words1 = all; this.strip.replaceChildren(...(all || []).map((x) => h('button.idea', { 'data-w': x.w, onclick: () => (this.s.q === x.w ? this.home() : this.find(x.w)) }, picture({ ...x, t: '' }, 320), x.w))); this.paintBar();
   }
+  build() { super.build(); setTimeout(() => board.offers('', null).catch(() => {}), 2500); } // the panels of the filters open full
   offer() { this.more.replaceChildren(...[this.recents(3), h('div.sws', {}, this.swatches())].filter(Boolean)); }
 }

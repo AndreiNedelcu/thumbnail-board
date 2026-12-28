@@ -64,12 +64,12 @@ export class Filters {
   /** What is left changes with every pick, and the counts with it: the ones there were stay until the new ones are here. */
   refill() {
     if (this.name === 'colour') { this.shown?.(); return; } const asked = board.offers(this.app.s.q.trim(), this.app.s.f), draw = (all) => { this.kept = all; this.name1(all); if (this.name && this.name !== 'colour') this[`_${this.name}`](all); }, known = board.known(asked);
-    if (known) draw(known); else { if (this.kept) draw(this.kept); asked.then((all) => { if (asked === board.offers(this.app.s.q.trim(), this.app.s.f)) draw(all); }, () => {}); }
+    if (known) draw(known); else { const last = this.kept || board.offered(); if (last) draw(last); else this.box.replaceChildren(h('div.wait1', {}, Array.from({ length: 7 }, () => h('i')))); asked.then((all) => { if (asked === board.offers(this.app.s.q.trim(), this.app.s.f)) draw(all); }, () => {}); }
   }
   _tags(all) { this.list(all, 'tags', 'Search tags'); }
   _channels(all) { this.list(all, 'channels', 'Search channels'); }
   list(all, kind, label) {
-    let input = this.box.querySelector('input'), box = this.box.querySelector('.flist'); const mine = this.f[kind] || [];
+    this.box.querySelector('.wait1')?.remove(); let input = this.box.querySelector('input'), box = this.box.querySelector('.flist'); const mine = this.f[kind] || [];
     if (!box) { input = h('input', { type: 'search', 'aria-label': label, placeholder: 'Search', autocomplete: 'off', spellcheck: 'false', oninput: () => { this.typed = input.value.toLowerCase(); this.list(this.kept, kind, label); } }); box = h('div.flist.scroll'); this.box.append(h('label.fsearch', {}, ico('search'), input), box); }
     const rows = all[kind].filter(({ k, w, n }) => (n || mine.some((o) => o.replace(/^-/, '') === k)) && w.toLowerCase().includes(this.typed)), at = box.scrollTop, on = document.activeElement?.closest?.('.fitem')?.dataset.k;
     box.replaceChildren(...rows.map(({ k, w, n }) => { const yes = mine.includes(k), no = mine.includes(`-${k}`); return h('div.fitem', { 'data-k': k, 'data-on': yes ? 'yes' : no ? 'no' : null, oncontextmenu: (e) => { e.preventDefault(); this.flip(kind, `-${k}`); } }, h('button.fpick', { 'aria-pressed': String(yes), onclick: () => this.flip(kind, no ? `-${k}` : k) }, h('span.box', {}, ico(no ? 'minus' : 'check')), h('span.w', {}, w), h('span.c', {}, n.toLocaleString('en'))), h('button.fnot', { 'aria-label': `Without ${w}`, title: `Without ${w}`, 'aria-pressed': String(no), onclick: () => this.flip(kind, `-${k}`), html: ico('minus').innerHTML })); }));

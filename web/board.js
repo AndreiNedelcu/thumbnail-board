@@ -3,7 +3,7 @@ import { get, read, mine, local } from './api.js';
 import { params } from './steps.js';
 import { openTones } from './tones.js';
 
-const CACHE = 'tb2-board', WORDS = 'tb2-suggest', ASKED = 'tb2-asked';
+const CACHE = 'tb2-board', WORDS = 'tb2-suggest', OFFERS = 'tb2-offers', ASKED = 'tb2-asked';
 let items = [], by = new Map(), tests = new Map(), version = null;
 export let edition = 0; // one more each time the list is another
 export let whole = false; // false while the first ones are here and the rest is coming
@@ -79,7 +79,8 @@ export function pick(q, f, live) {
   return once(`/search?${ask}`);
 }
 /** What can be picked, and how many of what is left have it. */
-export function offers(q, f) { const p = params(f || {}); if (q) p.set('q', q); return once(`/filters?${p}`); }
+export function offers(q, f) { const p = params(f || {}); if (q) p.set('q', q); const all = once(`/filters?${p}`); if (!String(p)) all.then((value) => local.set(OFFERS, value), () => {}); return all; }
+export const offered = () => local.get(OFFERS); // the whole list, from the last time: a panel opens with it and the counts follow
 export const known = (promise) => promise.value; // the answer when it is already here
 export function ahead(id) { similar(id).catch(() => {}); item(id).catch(() => {}); } // he is about to open it
 
