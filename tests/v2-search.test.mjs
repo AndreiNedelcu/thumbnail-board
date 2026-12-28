@@ -10,7 +10,7 @@ const hash = (n) => String(n).padStart(64, '0');
 const look = (...at) => '[' + Array.from({ length: 256 }, (_, k) => (at.includes(k) ? 1 : 0.01)).join(',') + ']';
 const id = (n) => 'video00000' + n;
 const about = (n) => `Title ${n}\n${n % 2 ? 'Vox' : 'Aperture'}`;
-const row = (n, keys, at = 200, extra = {}) => ({ id: id(n), hash: hash(n), about: about(n), record: { n }, palette: [['ff0000', 0.6], ['ffffff', 0.4]], look: look(at), keys, ...extra });
+const row = (n, keys, at = 200, extra = {}) => ({ id: id(n), hash: hash(n), about: about(n), record: { n }, palette: [['ff0000', 0.6], ['ffffff', 0.4]], look: look(at), design: look(10 + n), keys, ...extra });
 
 let store, call;
 const ids = async (q) => (await (await call('/search?q=' + encodeURIComponent(q))).json()).ids;
@@ -30,7 +30,7 @@ before(async () => {
     ...word('surprise', false, 'surprise', 'sorprendida', 'sorprendido'), ...word('dead', false, 'dead', 'muerto'), ...word('screenshot', false, 'captura de pantalla', 'screenshot'), ...word('interface', false, 'app'),
     ...word('before and after', false, 'antes y despues'), ...word('', false, 'de', 'una', 'la', 'miniatura', 'y')];
   await store.db.query('insert into tb2_words select * from jsonb_populate_recordset(null::tb2_words,$1)', [JSON.stringify(words)]);
-  await store.db.query('insert into tb2_ideas select * from jsonb_populate_recordset(null::tb2_ideas,$1)', [JSON.stringify([['arrow', 1, 'flecha', 2], ['red', 1, 'rojo', 1], ['woman', 2], ['man', 3], ['surprise', 4]].map(([idea, at, label, rank]) => ({ idea, look: look(at), label, rank })))]);
+  await store.db.query('insert into tb2_ideas select * from jsonb_populate_recordset(null::tb2_ideas,$1)', [JSON.stringify([['arrow', 1, 'Arrow', 2, ['gone0000000', id(3), id(2)]], ['red', 1, 'Red', 1, [id(2)]], ['dead', 5, 'Dead', 3, ['gone0000000']], ['woman', 2], ['man', 3], ['surprise', 4]].map(([idea, at, label, rank, shown]) => ({ idea, look: look(at), label, rank, shown })))]);
   await store.db.query('insert into tb2_similar(item_id,ids) values($1,$2)', [id(1), [id(3), id(2), 'gone0000000']]);
   const run = serve({ store, authToken: 'test-only-token', routes });
   call = (path, headers) => run(new Request('https://x.test/functions/v1/board-v2' + path, { headers }));
@@ -92,7 +92,24 @@ test('an item carries its record, its palette and the other thumbnails of its A/
   assert.equal((await (await call('/board')).json()).items.find((i) => i.id === variant).v, id(1));
   assert.equal((await call('/item?id=video000099')).status, 404);
 });
-test('suggestions come in order', async () => assert.deepEqual((await (await call('/suggest')).json()).words, ['rojo', 'flecha']));
+test('suggestions come in order, each with a picture that is on the board', async () =>
+  assert.deepEqual((await (await call('/suggest')).json()).words, [{ w: 'Red', h: hash(2) }, { w: 'Arrow', h: hash(3) }]));
+test('a picture and words: the same answers, the most alike first, without the picture itself', async () => {
+  const like = async (q, n) => (await (await call(`/search?q=${encodeURIComponent(q)}&like=${n}`)).json()).ids;
+  assert.deepEqual(new Set(await ids('flecha')), new Set([1, 2, 3].map(id)));
+  await store.db.query('update tb2_records set design=(select design from tb2_records where item_id=$1) where item_id=$2', [id(5), id(3)]);
+  assert.equal((await like('flecha', id(5)))[0], id(3)); assert.equal((await like('flecha', id(5))).length, 3);
+  assert.ok(!(await like('flecha', id(3))).includes(id(3)));
+  assert.deepEqual(await like('', id(1)), [id(3), id(2)], 'with no words it is the similar ones');
+  assert.deepEqual(await like('flecha', 'video000099'), await ids('flecha'), 'a picture that is not on the board changes nothing');
+  assert.equal((await call('/search?q=x&like=nope')).status, 400);
+});
+test('an "and" or a comma keeps apart what does not go together', async () => {
+  const read = async (q) => (await store.rpc('tb2_read', { q })).map((u) => (u.apart ? '| ' : '') + u.ideas[0]).join(' ');
+  assert.equal(await read('flecha roja y mujer sorprendida'), 'arrow red | woman surprise');
+  assert.equal(await read('flecha roja, mujer sorprendida'), 'arrow red | woman surprise');
+  assert.equal(await read('antes y después'), 'before and after'); assert.equal(await read('y mujer'), 'woman');
+});
 test('the Mac is told what lacks a record, and what changed since', async () => {
   const todo = async () => (await store.rpc('tb2_todo')).map((t) => t.id);
   assert.deepEqual(new Set(await todo()), new Set([id(6), id(1) + '.0000000a']));

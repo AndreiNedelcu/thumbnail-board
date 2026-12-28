@@ -20,7 +20,7 @@ export async function openSearchStore(folder) {
     const items = await lines(`${folder}/items.jsonl`);
     for (const part of chunks(items.filter((i) => i.id === i.video_id), 500)) await store.save(part.map((i) => ({ id: i.id, title: i.title, channel: i.channel, imageHash: i.hash, imageWidth: 1280, imageHeight: 720, thumbnailUrl: 'x' })));
     for (const part of chunks(await lines(`${folder}/tb2_records.jsonl`), 200)) await store.rpc('tb2_put_records', { rows: part });
-    for (const [table, columns] of [['tb2_words', 'word,idea,seen'], ['tb2_ideas', 'idea,look,label,rank'], ['tb2_similar', 'item_id,ids']]) {
+    for (const [table, columns] of [['tb2_words', 'word,idea,seen'], ['tb2_ideas', 'idea,look,label,rank,shown'], ['tb2_similar', 'item_id,ids']]) {
       for (const part of chunks(await lines(`${folder}/${table}.jsonl`), 1000)) await db.query(`insert into ${table}(${columns}) select ${columns} from jsonb_populate_recordset(null::${table}, $1)`, [JSON.stringify(part)]);
     }
     await db.exec('analyze');

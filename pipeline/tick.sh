@@ -27,4 +27,6 @@ failed=0
 nice -n 10 "$TB_PYTHON" pipeline/run.py "$@" >> "$LOG" 2>&1 || failed=1
 # The inbox puts its candidates in order with the same vectors (tools/v2-inbox-rank.py, of the inbox).
 if [ -f tools/v2-inbox-rank.py ]; then nice -n 10 "$TB_PYTHON" tools/v2-inbox-rank.py >> "$LOG" 2>&1 || failed=1; fi
+# The light copies of the pictures that came in by the extension or the inbox (tools/v2-images.py, of capture).
+if [ -f tools/v2-images.py ]; then nice -n 10 "$TB_PYTHON" tools/v2-images.py upload >> "$LOG" 2>&1 || failed=1; fi
 exit $failed

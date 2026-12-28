@@ -41,6 +41,10 @@ class Words(unittest.TestCase):
         self.assertEqual(k['"run'], 1); self.assertEqual(k['"vox'], .5); self.assertEqual(k['"who'] if '"who' in k else 0, 0)
         only = record(people={"count": 0, "main": []}); self.assertNotIn("woman", self.keys(only, title="Women"))
 
+    def test_two_who_look_at_each_other(self):
+        other = {**PERSON, "looks_at": "person"}; two = lambda *main: self.keys(record(people={"count": 2, "main": list(main)})).get("face to face", 0)
+        self.assertGreater(two(other, other), .8); self.assertLess(two(PERSON, other), .6); self.assertEqual(two(PERSON, PERSON), 0)
+
     def test_a_learnt_word_without_group(self):
         lex = words.Lexicon([("tuba", "tuba")], [("tuba", "")]); self.assertEqual(lex.wider["tuba"], [])
 
@@ -54,6 +58,14 @@ class Words(unittest.TestCase):
 
 
 class Similar(unittest.TestCase):
+    def test_one_vector_says_the_same_as_the_whole_likeness(self):
+        rng = np.random.default_rng(0); X = {}
+        for k in similar.WEIGHTS: V = rng.normal(size=(60, 12)); X[k] = (V / np.linalg.norm(V, axis=1, keepdims=True)).astype(np.float32)
+        with tempfile.TemporaryDirectory() as f:
+            s = Store(f); D = similar.designs(s, X); self.assertTrue(np.allclose(D, similar.designs(s, X)))
+        got, want, off = D @ D.T, similar.closeness(X)[0], ~np.eye(60, dtype=bool)
+        self.assertGreater(np.corrcoef(got[off], want[off])[0, 1], .95)
+
     def test_varied_and_never_itself(self):
         rng = np.random.default_rng(0); n = 80; total = rng.normal(size=(n, n)); alike = rng.uniform(0, .5, (n, n)); alike[3, 4] = alike[4, 3] = .99
         got = similar.pick(0, total, alike, [f"c{k // 4}" for k in range(n)], [f"v{k}" for k in range(n)], 10)

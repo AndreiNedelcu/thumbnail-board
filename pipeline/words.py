@@ -156,6 +156,8 @@ def evidence(item, measure, record, lex):
             if p["position"] in places:
                 for h in who | {"face"}: add(pair(h, side), .9 * w)
         for h in who: add(h, w)
+    facing = sorted((1, .85, .7)[n] for n, p in enumerate(people["main"]) if p["looks_at"] == "person")
+    if facing and len(people["main"]) > 1: add("face to face", facing[0] if len(facing) > 1 else .55)
     count = max(people["count"], len(measure["faces"]))
     if count == 0 and known: add(pair("none", "person"), 1); add(pair("face", "none"), 1)
     for number, yes in (("two", count == 2), ("three", count == 3), ("crowd", count >= 6)):

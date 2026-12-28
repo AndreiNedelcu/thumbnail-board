@@ -48,7 +48,9 @@ look: mira, mirando, mirada, miran, observando, looks, looking, stare, staring, 
 camera: camara, camaras, cameras
 point: senalar, senala, senalando, senalan, apuntar, apunta, apuntando, apuntan, pointing, points
 hold: sostener, sostiene, sosteniendo, sostienen, sujeta, sujetando, agarra, agarrando, holding, holds, gripping
+face to face: cara a cara, frente a frente, frente al otro, uno frente a otro, mirandose, enfrentados, enfrentadas, facing each other, looking at each other, face off
 back: de espaldas, espaldas, desde atras, from behind, back view
+aerial: aerea, aereo, aereas, aereos, aerial view, vista aerea, toma aerea, desde arriba, visto desde arriba, vista desde arriba, desde el aire, vista de pajaro, a vista de pajaro, cenital, plano cenital, vista cenital, from above, seen from above, viewed from above, overhead, overhead view, overhead shot, top down, top down view, top view, bird eye view, birds eye view, drone view, drone shot
 close up: primer plano, primeros planos, primerisimo primer plano, closeup, close ups, extreme close up
 surprise: sorpresa, sorprendido, sorprendida, sorprendidos, sorprendidas, asombrado, asombrada, asombro, impactado, impactada, boquiabierto, boquiabierta, boca abierta, con la boca abierta, surprised, shocked, shock, shocking, astonished, amazed, open mouth, open mouthed, mouth open
 serious: serio, seria, serios, serias, seriedad, stern

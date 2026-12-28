@@ -4,6 +4,8 @@ Six signals are compared one by one, each put on the same scale (how unusual a l
 The weights come from marks by the owner and a blind judge, each thumbnail left out in turn; the record was tried too and added nothing.
 Then each pick must look like the query without repeating what is already in the list.
 """
+import json
+
 import numpy as np
 from scipy.ndimage import gaussian_filter
 from skimage.color import rgb2lab
@@ -75,6 +77,17 @@ def signals(store, ready):
     return X
 
 
+def designs(store, X, size=256):
+    """The same likeness in one short vector per picture, so that the database can say how alike any two are: the higher their product, the more.
+    It keeps 17 of the 20 most alike. The space is fixed once for these weights: a new one would change every row."""
+    def space():
+        n = len(X["text"]); some = np.random.default_rng(0).permutation(n)[:400]
+        scale = {k: (w / (X[k][some] @ X[k].T).std()) ** .5 for k, w in WEIGHTS.items()}
+        V = np.linalg.svd(np.concatenate([scale[k] * X[k] for k in WEIGHTS], 1), full_matrices=False)[2][:size]
+        return (V * np.concatenate([np.full(X[k].shape[1], scale[k]) for k in WEIGHTS])).astype(np.float32)
+    return np.concatenate([X[k] for k in WEIGHTS], 1) @ store.kept("design " + json.dumps(WEIGHTS), space).T
+
+
 def closeness(X, weights=WEIGHTS):
     """(design likeness, plain likeness to tell repeats) of every pair."""
     S = {k: X[k] @ X[k].T for k in X}
@@ -99,8 +112,8 @@ def pick(q, total, alike, channels, videos, size=SIZE):
     return out
 
 
-def lists(store, ready, size=SIZE):
+def lists(X, ready, size=SIZE):
     """{id: [ids]} for the whole board. It takes seconds, so it is always worked out whole and only what changed is sent."""
-    total, alike = closeness(signals(store, ready))
+    total, alike = closeness(X)
     ids = [i["id"] for i, _, _ in ready]; channels = [i["channel"] or i["id"] for i, _, _ in ready]; videos = [i["video_id"] for i, _, _ in ready]
     return {ids[q]: [ids[j] for j in pick(q, total, alike, channels, videos, size)] for q in range(len(ids))}

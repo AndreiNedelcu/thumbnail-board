@@ -4,8 +4,8 @@ import { Problem } from './router.mjs';
 
 const ITEM = /^[A-Za-z0-9_-]{11}(\.[0-9a-f]{8})?$/;
 
-function item(url) {
-  const id = url.searchParams.get('id') || '';
+function item(url, name = 'id') {
+  const id = url.searchParams.get(name) || '';
   if (!ITEM.test(id)) throw new Problem(400, 'Invalid id');
   return id;
 }
@@ -14,9 +14,9 @@ export const routes = {
   'GET /board': async ({ store }) => ({ items: await store.rpc('tb2_board_list', {}) }),
 
   'GET /search': async ({ store, url }) => {
-    const q = (url.searchParams.get('q') || '').trim().slice(0, 200);
-    if (!q) return { ids: [] };
-    return { ids: (await store.rpc('tb2_search', { q, max_results: 200 })).map((row) => row.id) };
+    const q = (url.searchParams.get('q') || '').trim().slice(0, 200), alike = url.searchParams.has('like') ? item(url, 'like') : null;
+    if (!q) return { ids: alike ? await store.rpc('tb2_similar_to', { item: alike }) : [] };
+    return { ids: (await store.rpc('tb2_search', { q, max_results: 200, alike })).map((row) => row.id) };
   },
 
   'GET /similar': async ({ store, url }) => ({ ids: await store.rpc('tb2_similar_to', { item: item(url) }) }),
