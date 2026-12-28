@@ -4,9 +4,12 @@ const I = {
   inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>',
   copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16a2 2 0 0 1-1-1.7V5a2 2 0 0 1 2-2h9.3A2 2 0 0 1 16 4"/>',
   trash: '<path d="M4 6h16M18.5 6v13a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>', check: '<path d="M20 6 9 17l-5-5"/>', undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  filter: '<path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/>', minus: '<path d="M5 12h14"/>', drop: '<path d="m13.5 6.5 4 4M12 8l4 4-8 8H4v-4zM14.5 5.5a2.1 2.1 0 0 1 3 0l1 1a2.1 2.1 0 0 1 0 3l-2 2-4-4z"/>',
+  up: '<path d="M12 20V4M5 11l7-7 7 7"/>', right: '<path d="m9 18 6-6-6-6"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   shuffle: '<path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22M18 2l4 4-4 4M2 6h1.9c1.5 0 2.9.9 3.6 2.2M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8M18 14l4 4-4 4"/>',
 };
-export const icon = (n) => (n === 'youtube' ? '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="5" fill="#f03"/><path d="m10 8.5 6 3.5-6 3.5z" fill="#fff"/></svg>'
+const STAR = '<svg class="i star" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4L2.8 9.3l6.4-.8z"/></svg>';
+export const icon = (n) => (n === 'star' ? STAR : n === 'youtube' ? '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="5" fill="#f03"/><path d="m10 8.5 6 3.5-6 3.5z" fill="#fff"/></svg>'
   : `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n]}</svg>`);
 
 /** h('button.b.go', { onclick, 'aria-label': … }, …children) */
@@ -31,6 +34,10 @@ export function sideways(el) {
 
 // ---- Colours: the ten of the search box, and the name of any other ----
 export const COLOURS = [['red', 'e5383b'], ['orange', 'f3722c'], ['yellow', 'f9c80e'], ['green', '43aa5b'], ['blue', '2f7fe0'], ['purple', '8a4fd8'], ['pink', 'ee6fa8'], ['brown', '8a5a3b'], ['white', 'f2f2f3'], ['black', '17171a']];
+const rgb = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+/** A tone as turn (0–360), how much colour and how much light (0–1), and back. */
+export function toTone(hex) { const [r, g, b] = rgb(hex), M = Math.max(r, g, b), c = M - Math.min(r, g, b); const t = !c ? 0 : M === r ? ((g - b) / c) % 6 : M === g ? (b - r) / c + 2 : (r - g) / c + 4; return [(t * 60 + 360) % 360, M ? c / M : 0, M]; }
+export function toHex([turn, much, light]) { return [5, 3, 1].map((n) => { const k = (n + turn / 60) % 6, v = light - light * much * Math.max(0, Math.min(k, 4 - k, 1)); return Math.round(v * 255).toString(16).padStart(2, '0'); }).join(''); }
 export function colour(hex) {
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), M = Math.max(r, g, b), m = Math.min(r, g, b), c = M - m, l = (M + m) / 2;
   if (M < 0.17) return 'black';

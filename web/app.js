@@ -52,8 +52,9 @@ export class App {
   /** A step more; `same` stays on the one he is on. */
   go(next, same) {
     const was = this.s.view; this.steps.go(next, same); if (was === 'inbox' && this.s.view !== 'inbox') inbox.leave();
-    this.draw(); if (!same) scrollTo(0, this.aim = 0); document.title = this.title;
+    this.draw(); if (!same) this.land(); document.title = this.title;
   }
+  land() { scrollTo(0, this.aim = 0); }
   /** A step he comes back to, where he left it. */
   show(y) {
     const had = this.focused, from = this.shown, on = this.s.trail.filter((id) => board.get1(id)); if (this.view === 'inbox' && this.s.view !== 'inbox') inbox.leave();
@@ -66,29 +67,29 @@ export class App {
   find(q) { board.remember(q); this.go({ ...START, q }); }
   open(id) { this.go({ ...START, trail: [...this.s.trail.filter((t) => t !== id && board.get1(t)), id].slice(-12) }); }
   shuffle() { this.go({ ...START, seed: 1 + Math.floor(Math.random() * 1e9) }); }
-  get dirty() { const s = this.s; return !!(s.q || s.trail.length || s.one || s.saved || s.view !== 'board'); }
+  get dirty() { const s = this.s; return !!(s.q || s.f || s.trail.length || s.one || s.saved || s.view !== 'board'); }
   get top() { const id = this.s.trail.at(-1); return board.get1(id) ? id : null; }
   get title() { const s = this.s, x = this.get(s.one || s.trail.at(-1)); return [s.view === 'inbox' ? 'Inbox' : x ? x.t : s.q || (s.saved ? 'Saved' : ''), 'Thumbnail Board'].filter(Boolean).join(' · '); }
 
   /** What the page shows, best first: the ids, or a promise when the server has to say. */
   list() {
-    const { q, saved, seed } = this.s, top = this.top, words = q.trim(), here = (ids) => ids.filter((id) => id !== top && board.get1(id) && (!saved || top || board.isSaved(id)));
+    const { q, saved, seed, f } = this.s, top = this.top, words = q.trim(), here = (ids) => ids.filter((id) => id !== top && board.get1(id) && (!saved || top || board.isSaved(id)) && (!f?.stars || top || board.stars(id) >= f.stars));
     if (!top && board.isBin(words)) { const bin = board.deleted(), known = board.known(bin); return known ? known.ids.filter(board.binned) : bin.then(({ ids }) => ids); }
-    const answer = words ? board.search(words, top) : top ? board.similar(top) : null;
-    if (!board.whole && (answer || saved || seed)) { answer?.catch(() => {}); return board.complete().then(() => this.list()); } // for these, the first ones are not enough
+    const answer = f && !top ? board.pick(words, f, this.dragging) || (words ? board.search(words) : null) : words ? board.search(words, top) : top ? board.similar(top) : null;
+    if (!board.whole && (answer || saved || seed || f)) { answer?.catch(() => {}); return board.complete().then(() => this.list()); } // for these, the first ones are not enough
     if (!answer) return here(seed ? board.shuffled(seed) : board.all().map((x) => x.id));
     const known = board.known(answer);
     return known ? here(known.ids) : answer.then(({ ids }) => here(ids));
   }
 
   // ---------- one thumbnail ----------
-  tile(id) {
+  tile(id, pool = this.pool) {
     if (!id) return h('div.t');
-    const x = this.get(id), t = board.test(id)?.letter, bin = !board.get1(id), key = `${x.h}${t || ''}${bin}`; let e = this.pool.get(id);
+    const x = this.get(id), t = board.test(id)?.letter, bin = !board.get1(id), key = `${x.h}${t || ''}${bin}`; let e = pool.get(id);
     if (!e || e.key !== key) {
       e = h('div.t', { 'data-id': id, draggable: !this.phone && 'true', style: `background:#${x.k || '1a1a1c'}` }, picture(x, this.phone ? 320 : this.cell * devicePixelRatio, { later: true }), h('button.open', { 'aria-label': x.t || x.c }), t && h('span.ab', {}, t), bin ? btn('undo', 'Restore', () => this.restore(id), '.keep.back') : this.keeper(id)); e.key = key;
-    } else { this.pool.delete(id); if (!bin) this.keep(e.querySelector('.keep')); }
-    this.pool.set(id, e); if (this.pool.size > 700) { const old = this.pool.entries().next().value; if (!old[1].isConnected) this.pool.delete(old[0]); }
+    } else { pool.delete(id); if (!bin) this.keep(e.querySelector('.keep')); }
+    pool.set(id, e); if (pool.size > 700) { const old = pool.entries().next().value; if (!old[1].isConnected) pool.delete(old[0]); }
     return e;
   }
   pressed(e) { const b = e.target.closest?.('.t[data-id] > .open'); if (b) { this.from = b.getBoundingClientRect(); this.pick(b.parentElement.dataset.id, b); } }
@@ -164,14 +165,15 @@ export class App {
   swatches() { return COLOURS.map(([name, hex]) => h('button.sw', { style: `background:#${hex}`, 'aria-label': name, title: name[0].toUpperCase() + name.slice(1), onclick: () => this.find(name) })); }
   recents(n) { const all = board.recent().slice(0, n); return all.length > 0 && h('div.rcs', {}, all.map((q) => h('button.rc', { onclick: () => this.find(q) }, /^#[0-9a-f]{6}$/i.test(q) ? h('i', { style: `background:${q}` }) : ico('clock'), q))); }
   ideas(n) { return (this.words || []).slice(0, n).map((x) => h('button', { onclick: () => this.find(x.w) }, picture({ ...x, t: '' }, 320, { high: true }), h('span', {}, x.w))); }
+  asks(q) { return { q, one: null, seed: 0, view: 'board' }; }
   typing(q) {
-    clearTimeout(this.later); this.later = setTimeout(() => { if (q.trim() === this.s.q.trim()) return; const same = this.typed; this.typed = true; this.go({ q, one: null, seed: 0, view: 'board' }, same); if (same) scrollTo(0, this.aim = 0); }, 140);
+    clearTimeout(this.later); this.later = setTimeout(() => { if (q.trim() === this.s.q.trim()) return; const same = this.typed; this.typed = true; this.go(this.asks(q), same); if (same) this.land(); }, 140);
   }
   /** He finished typing: the step stays if there is something to come back to. */
   settle(q, cancel) {
     clearTimeout(this.later); const was = this.typed; this.typed = false;
     if (cancel || (was && !q.trim())) { if (was) history.back(); return; }
-    if (q.trim() !== this.s.q.trim()) this.go({ q, one: null, seed: 0, view: 'board' }, was);
+    if (q.trim() !== this.s.q.trim()) this.go(this.asks(q), was);
     board.remember(this.s.q);
   }
 
