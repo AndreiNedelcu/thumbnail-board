@@ -6,6 +6,7 @@ import numpy as np
 from skimage.color import lab2rgb
 
 import lexicon
+from filters import picks
 from words import COLOURS, QUALITY, SEEN, Lexicon, evidence, fold, pair
 
 SIZE = 256                                      # of 1152: the directions in which the board's own pictures differ most
@@ -58,7 +59,8 @@ def build(store, ready, designs, load, log=print):
     for e in keys.values():                                          # a pair of one single picture says no more than its two ideas
         for k in [k for k in e if "+" in k and k[0] not in '"@' and used[k] < 2]: del e[k]
     X = looks(store, [i["hash"] for i, _, _ in ready])
-    records = [{"id": i["id"], "hash": i["hash"], "about": (i["title"] or "") + "\n" + (i["channel"] or ""), "record": r, "palette": hexes(m["palette"]), "look": vector(X[n]), "design": numbers(designs[i["id"]]), "keys": keys[i["id"]]}
+    records = [{"id": i["id"], "hash": i["hash"], "about": (i["title"] or "") + "\n" + (i["channel"] or ""), "record": r, "palette": hexes(m["palette"]), "look": vector(X[n]), "design": numbers(designs[i["id"]]),
+                "keys": {**keys[i["id"]], **dict.fromkeys(sorted("=" + p for p in picks(m, r, keys[i["id"]], lex)), 1)}}
                for n, (i, m, r) in enumerate(ready)]
 
     book = phrasebook(ready, lex); texts = {}

@@ -169,7 +169,10 @@ def evidence(item, measure, record, lex):
     for number, yes in (("two", count == 2), ("three", count == 3), ("crowd", count >= 6)):
         if yes: add(number, .8); add(pair(number, "person"), 1); add(pair("face", number), .8)
 
-    if measure["faces"]: add("face", .35 + .25 * ramp(max(f[2] * f[3] for f in measure["faces"]), .005, .05))       # a face is a face, however small
+    if measure["faces"]:
+        face = max(f[2] * f[3] for f in measure["faces"])
+        add("face", .35 + .25 * ramp(face, .005, .05))                          # a face is a face, however small
+        grade(pair("big", "face"), ramp(face, .06, .18))
 
     # The words on it
     boxes = [b for b in measure["text"] if b[1] >= .3]; big = [b for b in boxes if b[5] >= .03]

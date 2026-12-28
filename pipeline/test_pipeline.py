@@ -5,7 +5,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE))
 import numpy as np
 
-import lexicon, similar, upload, words
+import filters, lexicon, similar, upload, words
 from store import Store
 
 CASES = json.load(open(HERE / "cases.json"))
@@ -55,6 +55,20 @@ class Words(unittest.TestCase):
     def test_without_a_record(self):
         k = words.evidence({"title": "Fast cars", "channel": "Vox"}, MEASURE, None, self.lex)
         for key in ("red", '"run', '"vox', "car"): self.assertIn(key, k)
+
+    def test_what_can_be_picked(self):
+        pick = lambda rec=None, measure=MEASURE: filters.picks(measure, rec, words.evidence({"title": "", "channel": ""}, measure, rec, self.lex), self.lex)
+        self.assertLessEqual({"people:one", "text:few", "layout:left", "tags:arrow", "tags:surprised", "tags:pointing"}, pick(record())); self.assertNotIn("people:large-face", pick(record()))
+        self.assertIn("people:large-face", pick(record(), {**MEASURE, "faces": [[.1, .1, .4, .5]]})); self.assertIn("people:one", pick(None)); self.assertNotIn("text:none", pick(None))
+        thing = lambda en, weight: pick(record(objects=[{"es": en, "en": en, "position": "center", "weight": weight}]))
+        self.assertIn("tags:animal", thing("dog", 3)); self.assertNotIn("tags:animal", thing("dog", 1)); self.assertNotIn("tags:food", thing("computer chip", 4))
+        empty = record(text=[], people={"count": 0, "main": []}); self.assertLessEqual({"people:none", "text:none"}, pick(empty, {"text": [], "faces": [], "palette": MEASURE["palette"]}))
+
+    def test_the_site_offers_what_is_worked_out(self):
+        import re
+        site = (HERE.parent / "supabase/functions/board-v2/search.mjs").read_text(); offer = site[site.index("export const OFFER"):site.index("\n};\n")]
+        for kind, names in filters.PICKS.items():
+            said = re.search(rf"^  {kind}: \{{(.*?)\}}", offer, re.S | re.M).group(1); self.assertEqual(set(names), {a or b for a, b in re.findall(r"(?:'([^']+)'|(\w[\w-]*)): '", said)}, kind)
 
     def test_colour_is_area(self):
         self.assertAlmostEqual(words.share_of("red", MEASURE["palette"]), .6, 1)

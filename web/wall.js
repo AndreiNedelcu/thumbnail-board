@@ -19,7 +19,7 @@ export class Wall extends App {
     this.input = h('input', { type: 'search', 'aria-label': 'Search', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', enterkeyhint: 'search', onfocus: () => this.ask(), oninput: () => { this.more.hidden = !!this.input.value; this.typing(this.input.value); } });
     this.way = h('span.way'); this.more = h('div.more', { hidden: true }); this.n = h('span.count');
     this.clear = btn('x', 'Clear', () => { if (this.asking) { this.input.value = ''; this.close(); } this.s.one ? this.back() : this.home(); }); this.saved = btn('save', 'Saved', () => this.go({ ...START, saved: !this.s.saved }), '.side');
-    this.row = h('div.row', {}, h('button.home', { 'aria-label': 'Thumbnail Board', title: 'Thumbnail Board', onclick: () => this.home() }, h('img', { src: 'web/logo/icon.svg', alt: '', width: 24, height: 24 })),
+    this.row = h('div.row', {}, h('button.home', { 'aria-label': 'Thumbnail Board', title: 'Thumbnail Board', onclick: () => this.home() }, h('img', { src: 'web/logo/icon-64.png', alt: '', width: 24, height: 24 })),
       h('label.find', {}, ico('search'), this.way, this.input), this.clear, btn('shuffle', 'Shuffle', () => this.shuffle(), '.side'), this.saved, h('button.in.side', { 'aria-label': 'Inbox', title: 'Inbox', onclick: () => this.openInbox() }, ico('inbox'), this.n));
     this.sort = h('div.row.sorting'); this.bar = h('div.bar.glass', {}, this.more, this.row, this.sort); this.root.replaceChildren(this.wall, this.bar);
     addEventListener('pointerdown', (e) => { if (this.asking && !this.bar.contains(e.target)) this.close(); });
