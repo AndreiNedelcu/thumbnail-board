@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { openSearchStore } from '../pipeline/local-db.mjs';
 import { serve } from '../supabase/functions/board-v2/router.mjs';
-import { routes } from '../supabase/functions/board-v2/search.mjs';
+import { routes, OFFER } from '../supabase/functions/board-v2/search.mjs';
 
 const cases = JSON.parse(await readFile(new URL('../pipeline/cases.json', import.meta.url), 'utf8'));
 const hash = (n) => String(n).padStart(64, '0');
@@ -12,7 +12,7 @@ const id = (n) => 'video00000' + n;
 const about = (n) => `Title ${n}\n${n % 2 ? 'Vox' : 'Aperture'}`;
 const row = (n, keys, at = 200, extra = {}) => ({ id: id(n), hash: hash(n), about: about(n), record: { n }, palette: [['ff0000', 0.6], ['ffffff', 0.4]], look: look(at), design: look(10 + n), keys, ...extra });
 
-let store, call;
+let store, api, call;
 const ids = async (q) => (await (await call('/search?q=' + encodeURIComponent(q))).json()).ids;
 
 before(async () => {
@@ -32,8 +32,8 @@ before(async () => {
   await store.db.query('insert into tb2_words select * from jsonb_populate_recordset(null::tb2_words,$1)', [JSON.stringify(words)]);
   await store.db.query('insert into tb2_ideas select * from jsonb_populate_recordset(null::tb2_ideas,$1)', [JSON.stringify([['arrow', 1, 'Arrow', 2, ['gone0000000', id(3), id(2)]], ['red', 1, 'Red', 1, [id(2)]], ['dead', 5, 'Dead', 3, ['gone0000000']], ['woman', 2], ['man', 3], ['surprise', 4]].map(([idea, at, label, rank, shown]) => ({ idea, look: look(at), label, rank, shown })))]);
   await store.db.query('insert into tb2_similar(item_id,ids) values($1,$2)', [id(1), [id(3), id(2), 'gone0000000']]);
-  const run = serve({ store, authToken: 'test-only-token', routes });
-  call = (path, headers) => run(new Request('https://x.test/functions/v1/board-v2' + path, { headers }));
+  api = serve({ store, authToken: 'test-only-token', routes });
+  call = (path, headers) => api(new Request('https://x.test/functions/v1/board-v2' + path, { headers }));
 });
 after(async () => store?.db.close());
 
@@ -95,7 +95,7 @@ test('an item carries its record, its palette and the other thumbnails of its A/
   await store.db.query('insert into tb2_images(hash,width,height) values($1,720,404)', [h]);
   await store.db.query('insert into tb2_variants(id,video_id,hash) values($1,$2,$3)', [variant, id(1), h]);
   const item = await (await call('/item?id=' + id(1))).json();
-  assert.deepEqual(item, { id: id(1), video_id: id(1), title: 'Title 1', channel: 'Vox', views: '1M', tags: ['style-minimal'], saved: false, hash: hash(1), palette: [['ff0000', 0.6], ['ffffff', 0.4]], record: { n: 1 }, variants: [variant] });
+  assert.deepEqual(item, { id: id(1), video_id: id(1), title: 'Title 1', channel: 'Vox', views: '1M', tags: ['style-minimal'], saved: false, stars: 0, hash: hash(1), palette: [['ff0000', 0.6], ['ffffff', 0.4]], record: { n: 1 }, variants: [variant] });
   assert.deepEqual((await (await call('/item?id=' + variant)).json()).variants, [id(1)]);
   assert.equal((await (await call('/board')).json()).items.find((i) => i.id === variant).v, id(1));
   assert.equal((await call('/item?id=video000099')).status, 404);
@@ -165,4 +165,64 @@ test('a variant stays, and answers, when the main picture of its video is delete
   const board = (await (await call('/board')).json()).items; assert.equal(board.find((i) => i.id === variant).v, id(1)); assert.ok(!board.some((i) => i.id === id(1)));
   assert.deepEqual((await (await call('/item?id=' + variant)).json()).variants, []);
   assert.ok(!(await store.rpc('tb2_todo')).some((t) => t.id === variant));
+});
+
+const post = (body, token = 'test-only-token') => api(new Request('https://x.test/functions/v1/board-v2/rate', { method: 'POST', headers: { 'X-Auth-Token': token }, body: JSON.stringify(body) }));
+const answer = async (path) => (await call(path)).json();
+
+test('stars from 0 to 5, for videos and variants, that nothing else touches', async () => {
+  const stars = async (n) => (await answer('/item?id=' + n)).stars, r = async (n) => (await answer('/board')).items.find((i) => i.id === n)?.r;
+  const variant = id(1) + '.0000000a', video = id(2), away = (n, gone) => store.db.query(`update tb_videos set deleted_at=${gone ? 'now()' : 'null'} where id=$1`, [n]);
+  assert.equal((await post({ id: video, stars: 4 }, 'nope')).status, 401);
+  assert.deepEqual(await (await post({ id: video, stars: 4 })).json(), { ok: true, id: video, stars: 4 }); await post({ id: variant, stars: 2 });
+  assert.equal(await stars(video), 4); assert.equal(await r(video), 4); assert.equal(await r(variant), 2); assert.equal(await r(id(4)), undefined, 'left out when there is none');
+  assert.equal((await answer('/board?top=200')).items.find((i) => i.id === video).r, 4);
+  await away(video, true); assert.equal(await r(video), undefined); assert.equal((await post({ id: video, stars: 1 })).status, 404);
+  await away(video, false); assert.equal(await r(video), 4, 'they come back with it');
+  await store.db.query('delete from tb2_records where item_id=$1', [video]); assert.equal(await stars(video), 4); await store.rpc('tb2_put_records', { rows: [row(2, { arrow: 1 })] }); assert.equal(await stars(video), 4, 'the pipeline does not touch them');
+  await post({ id: video, stars: 5 }); assert.equal(await stars(video), 5); await post({ id: video, stars: 0 }); await post({ id: variant, stars: 0 });
+  assert.equal(await stars(video), 0); assert.equal(await r(video), undefined);
+  for (const odd of [{ id: video, stars: 6 }, { id: video, stars: -1 }, { id: video, stars: '3' }, { id: video, stars: 2.5 }, { id: video }, { id: 'nope', stars: 3 }, {}]) assert.equal((await post(odd)).status, 400, JSON.stringify(odd));
+});
+
+test('filters: any of a kind, all the kinds, with words, colours, a picture and stars', async () => {
+  await store.save([1, 2, 3, 4, 5, 6].map((n) => ({ id: 'filter0000' + n, title: `Filter ${n}`, channel: n < 4 ? 'Ono, Studio ' : 'Vox', tags: ['style-minimal', ...(n === 6 ? ['good hook'] : [])], imageHash: hash(20 + n), imageWidth: 1280, imageHeight: 720, thumbnailUrl: 'x' })));
+  const f = (n) => 'filter0000' + n, make = (n, keys, palette) => ({ ...row(1, { ...Object.fromEntries(keys.map((k) => [k, 1])) }, 60 + n), id: f(n), hash: hash(20 + n), about: `Filter ${n}\n${n < 4 ? 'Ono, Studio ' : 'Vox'}`, palette });
+  await store.rpc('tb2_put_records', { rows: [
+    make(1, ['skull', '=people:one', '=text:none', '=tags:arrow'], [['00aa00', 1]]), make(2, ['skull', '=people:one', '=text:few', '=layout:left'], [['00aa00', 0.5], ['ff0000', 0.5]]), make(3, ['skull', '=people:several', '=text:none'], [['ff0000', 1]]),
+    make(4, ['skull', '=people:none', '=text:few', '=tags:arrow'], [['ffffff', 1]]), make(5, ['=people:none', '=text:none'], [['000000', 1]]), make(6, ['=people:one', '=text:many'], [['808080', 1]])] });
+  const find = async (q) => (await answer('/search?' + q)).ids.map((i) => +i.slice(-1)), set = async (q) => (await find(q)).sort();
+  assert.deepEqual(await find('people=one'), [6, 2, 1], 'newest first'); assert.deepEqual(await find('people=one&people=several'), [6, 3, 2, 1]); assert.deepEqual(await find('people=one&text=none'), [1]);
+  assert.deepEqual(await find('channels=' + encodeURIComponent('Ono, Studio ')), [3, 2, 1]); assert.deepEqual(await find('tags=arrow'), [4, 1]); assert.deepEqual(await find('people=nope'), []);
+  assert.deepEqual(await set('q=skull&people=one'), [1, 2]); assert.deepEqual(await set('q=calavera%20skull&people=one&text=none'), []); assert.deepEqual(await set('q=skull%20-arrow&text=few'), [2, 4]);
+  assert.deepEqual(await find('colour=00aa00'), [1, 2]); assert.deepEqual(await find('colour=00aa00&colour=FF0000'), [2]); assert.deepEqual(await find('colour=00aa00&text=none'), [1]); assert.deepEqual(await find('q=skull&colour=ff0000'), [3, 2]);
+  assert.ok(!(await find('q=skull&like=' + f(1) + '&people=one')).includes(1)); assert.deepEqual(await set(`like=${f(1)}&people=several`), [3]);
+  await post({ id: f(3), stars: 3 }); await post({ id: f(4), stars: 5 }); assert.deepEqual(await find('stars=3'), [4, 3]); assert.deepEqual(await find('stars=4'), [4]); assert.deepEqual(await find('stars=1&people=several'), [3]);
+  for (const odd of ['colour=red', 'colour=12345', 'stars=6', 'stars=x', 'people=one&like=nope']) assert.equal((await call('/search?' + odd)).status, 400, odd);
+
+  // What it says there are is what a click gives, whatever is already picked.
+  for (const base of ['', 'people=one&', 'q=skull&', 'colour=00aa00&', 'stars=3&', 'q=skull&people=one&text=none&', `like=${f(1)}&`]) {
+    const left = await answer('/filters?' + base); assert.deepEqual(Object.keys(left), ['tags', 'people', 'text', 'layout', 'style', 'channels', 'stars']);
+    for (const [kind, options] of Object.entries(left)) for (const { k, n } of options) {
+      const rest = base.split('&').filter((x) => x && !x.startsWith(kind + '=')).join('&');
+      if (n || !rest) assert.equal((await answer(`/search?${rest}&${kind}=${encodeURIComponent(k)}`)).ids.length, n, `${base} ${kind}=${k}`);
+    }
+  }
+});
+test('the tags of the filters: his own first, then the words; the old ones are not offered, and still answer', async () => {
+  const { tags, people, stars } = await answer('/filters');
+  assert.deepEqual(tags[0], { k: 'good hook', w: 'Good hook', n: 1 }); assert.deepEqual(tags[1], { k: 'arrow', w: 'Arrow', n: 2 }); assert.ok(!tags.some(({ k }) => k === 'style-minimal'));
+  assert.deepEqual(people.map(({ k }) => k), Object.keys(OFFER.people)); assert.deepEqual(stars.map(({ k }) => k), [5, 4, 3, 2, 1]);
+  const { ids } = await answer('/search?tags=style-minimal'); assert.ok(ids.length > 5); assert.deepEqual((await answer('/filters?tags=style-minimal')).tags.find(({ k }) => k === 'style-minimal'), { k: 'style-minimal', w: 'Minimal', n: ids.length });
+});
+test('the colours of the board travel whole', async () => {
+  const { items } = await answer('/palettes'), of = Object.fromEntries(items); assert.equal(of.filter00002, '00aa001f4ff00001f4'); assert.equal(of.filter00001, '00aa003e8');
+});
+test('without the migration of the filters, everything there was goes on', async () => {
+  const names = ['tb2_find(jsonb)', 'tb2_filters(jsonb)', 'tb2_palettes()', 'tb2_rate(text,integer)'], rename = (from, to) => Promise.all(names.map((n) => store.db.exec(`alter function ${n.replace('(', from + '(')} rename to ${n.split('(')[0]}${to}`)));
+  await rename('', '_later');
+  try {
+    for (const path of ['/board', '/search?q=skull', '/item?id=' + id(2), '/similar?id=' + id(2), '/suggest']) assert.equal((await call(path)).status, 200, path);
+    assert.equal((await call('/search?people=one')).status, 503); assert.equal((await post({ id: id(2), stars: 1 })).status, 503); assert.deepEqual((await answer('/filters')).channels, []); assert.deepEqual((await answer('/palettes')).items, []);
+  } finally { await rename('_later', ''); }
 });
