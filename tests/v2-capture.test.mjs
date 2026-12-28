@@ -201,11 +201,12 @@ test('what he deleted is listed, the last first, and comes back where it was wit
   for (const id of [video, variant]) { await call('POST', '/tags', { id, tags: ['style-minimal'] }); await call('POST', '/save', { id, saved: true }); }
   const before = await board(video);
   await call('POST', '/delete', { ids: [video] }); await call('POST', '/delete', { ids: [variant] });
+  await store.db.query("update tb_videos set deleted_at = deleted_at - interval '1 second' where id=$1", [video]); // the local clock only counts milliseconds
   await call('POST', '/delete', { ids: [video] }); // twice changes nothing
   assert.deepEqual(await board(video), []);
   assert.equal((await call('GET', '/deleted', undefined, '')).status, 401);
   assert.deepEqual((await call('GET', '/deleted')).items.filter((i) => i.t === 'T' && i.id.startsWith(video)), [
-    { id: variant, v: video, t: 'T', c: 'C', n: '5K', s: 1, h: hashOf(b) }, { id: video, t: 'T', c: 'C', n: '5K', s: 1, h: hashOf(a) }].sort((x, y) => (x.id === video) - (y.id === video)));
+    { id: variant, v: video, t: 'T', c: 'C', n: '5K', s: 1, h: hashOf(b) }, { id: video, t: 'T', c: 'C', n: '5K', s: 1, h: hashOf(a) }]);
   assert.deepEqual(await call('POST', '/restore', { ids: [video, variant, 'capture0002', 'nobody00000'] }), { status: 200, ok: true, restored: [video, variant], missing: [] });
   assert.deepEqual(await board(video), before);
   const notes = await reopened(video);
