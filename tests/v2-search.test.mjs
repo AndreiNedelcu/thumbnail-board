@@ -124,3 +124,13 @@ test('a deleted thumbnail leaves the search at once', async () => {
   assert.ok(!(await ids('arrow')).includes(id(3)));
   assert.deepEqual((await (await call('/similar?id=' + id(1))).json()).ids, [id(2)]);
 });
+test('a variant stays, and answers, when the main picture of its video is deleted', async () => {
+  const variant = id(1) + '.0000000a', h = '0000000a' + '0'.repeat(56);
+  await store.rpc('tb2_put_records', { rows: [{ ...row(1, { arrow: 1 }, 1), id: variant, hash: h }] });
+  await store.db.query('update tb2_similar set ids=$1 where item_id=$2', [[variant, id(2)], id(1)]);
+  await store.delete([id(1)]);
+  assert.ok((await ids('flecha')).includes(variant)); assert.ok(!(await ids('flecha')).includes(id(1)));
+  const board = (await (await call('/board')).json()).items; assert.equal(board.find((i) => i.id === variant).v, id(1)); assert.ok(!board.some((i) => i.id === id(1)));
+  assert.deepEqual((await (await call('/item?id=' + variant)).json()).variants, []);
+  assert.ok(!(await store.rpc('tb2_todo')).some((t) => t.id === variant));
+});
