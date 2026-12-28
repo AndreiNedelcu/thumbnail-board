@@ -149,6 +149,16 @@ test('new channels are looked for near what he keeps and only stay if their look
   assert.deepEqual([1, 2, 3, 4].map((n) => states[channel(n)]), ['follow', 'follow', 'paused', 'paused']);
 });
 
+test('an old rejection does not rule a channel out: it used to come with approving another; many do', async () => {
+  await board(1, { channelId: channel(1) }); tube.search = [channel(2), channel(3)];
+  tube.channels[channel(2)] = [{ id: vid(201), days: 5, views: 50000 }];
+  const old = (n, c) => ({ id: vid(n), channel: 'x', channelId: channel(c), imageHash: hash(n), thumbnailUrl: 'x' });
+  await store.save([old(20, 2), ...Array.from({ length: 13 }, (_, n) => old(30 + n, 3))], 'add', 'rejected');
+  assert.equal((await call('POST', '/collect')).near, 2);
+  assert.equal((await call('POST', '/collect')).channels, 1);
+  assert.deepEqual((await store.db.query("select id, state from tb2_channels where source = 'near' order by id")).rows.map((r) => r.state), ['trial', 'paused']);
+});
+
 test('blocked channels and the ones he always refuses are left alone', async () => {
   await board(1, { channelId: channel(1) }); await board(2, { channelId: channel(2) });
   await store.setSetting('blocked_channels', [{ channelId: channel(1) }]);

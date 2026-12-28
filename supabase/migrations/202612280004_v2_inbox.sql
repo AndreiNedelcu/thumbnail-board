@@ -184,7 +184,7 @@ begin
 
   insert into tb2_channels(id, name, source, state, via)
     select x.value->>'id', x.value->>'name', 'near', 'trial', p->>'seed' from jsonb_array_elements(coalesce(p->'near','[]')) with ordinality x
-    where not exists (select 1 from tb2_channels c where c.id = x.value->>'id') and not exists (select 1 from tb_videos v where v.status = 'rejected' and v.data->>'channelId' = x.value->>'id')
+    where not exists (select 1 from tb2_channels c where c.id = x.value->>'id')
     order by x.ordinality limit coalesce((p->>'take')::integer, 8) on conflict do nothing;
   get diagnostics fresh = row_count;
   update tb2_searches set found = fresh where video_id = p->>'seed';
