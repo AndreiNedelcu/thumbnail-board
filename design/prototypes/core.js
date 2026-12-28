@@ -171,7 +171,7 @@ h1,h2,h3,p,dl,dd,dt{margin:0;font:inherit}img{display:block;min-height:0;overflo
     home() { if (this.dirty) this.go({ ...BLANK }, true); else this.draw(); this.goTo?.(0); }
     remember(q) { if (q?.trim()) this.asked = [q.trim(), ...this.asked.filter((a) => a !== q.trim())].slice(0, 6); }
     get address() { const { view, trail, one, saved, q } = this.s, id = one || trail.at(-1), w = encodeURIComponent; return view === 'inbox' ? 'inbox' : id ? id + (q ? '?' + w(q) : '') : q ? 'q=' + w(q) : saved ? 'saved' : ''; }
-    async visit(address) { await this.#ready; const [id, w] = address.split('?'), q = decodeURIComponent(address.startsWith('q=') ? address.slice(2) : w || ''); this.past = []; this.s = { ...BLANK, view: address === 'inbox' ? 'inbox' : 'board', saved: address === 'saved', trail: by.has(id) ? [id] : [], q }; this.draw(); this.goTo?.(0); }
+    async visit(address) { await this.#ready; const [id, w] = address.split('?'), q = decodeURIComponent(address.startsWith('q=') ? address.slice(2) : w || ''); this.past = []; this.s = { ...BLANK, view: address === 'inbox' ? 'inbox' : 'board', saved: address === 'saved', trail: by.has(id) ? [id] : [], q }; this.goTo?.(0); this.opened = null; this.draw(); }
     pick(id) { this.recent = [id, ...this.recent.filter((r) => r !== id)].slice(0, 6); this.go({ view: 'board', trail: [...this.s.trail.filter((t) => t !== id), id], one: null, q: '' }, true); }
     cut(n) { this.go({ trail: this.s.trail.slice(0, n), one: null }, true); }
     list() { // what the page shows, best first
