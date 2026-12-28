@@ -11,7 +11,7 @@ export class Wall extends Top {
   arrange() {
     this.map = h('canvas', { tabindex: '0', role: 'img', 'aria-label': 'Colours' }); this.spot = h('i.spot', { hidden: true }); this.chart = h('div.chart', { onpointerenter: () => board.colours().catch(() => {}) }, this.map, this.spot);
     drag(this.map, (x, y) => { if (!this.cells) return; const n = Math.min(this.cells.length - 1, Math.floor(x * this.cells.length)), c = this.cells[n][Math.min(DEEP - 1, Math.floor(y * DEEP))]; if (c === this.on1) return; if (!this.dragging) this.filters.fresh = true; this.on1 = c; this.tint(c, 'live'); }, () => { this.on1 = null; if (this.dragging) this.tint(this.tone, 'end'); });
-    this.bar = h('div.dock', {}, h('div.main', {}, h('div.left', {}, this.title1, this.up), this.seek, this.menu), this.filters.el); this.loupe = h('div.loupe', { hidden: true, role: 'dialog', 'aria-modal': 'true', onclick: (e) => { if (e.target.matches('.loupe,.pick,.stage')) this.leave(); } }); this.shutter = btn('x', 'Close', () => this.leave(), '.shut');
+    this.bar = h('div.dock', {}, h('div.main', {}, this.nook = h('div.left', {}, this.title1, this.up), this.seek, this.menu), this.filters.el); this.loupe = h('div.loupe', { hidden: true, role: 'dialog', 'aria-modal': 'true', onclick: (e) => { if (e.target.matches('.loupe,.pick,.stage')) this.leave(); } }); this.shutter = btn('x', 'Close', () => this.leave(), '.shut');
     return [this.bar, this.chart, this.loupe, this.shutter];
   }
   // ---------- the map: hue goes across, light goes down, and the greys at the end ----------

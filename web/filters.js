@@ -10,8 +10,11 @@ export const stars = (n) => h('span.stars', { 'aria-label': `${n} stars` }, Arra
 /** Drags inside `el`: move(x, y) from 0 to 1, and `end` when he lets go. */
 export function drag(el, move, end) {
   const at = (e) => { const r = el.getBoundingClientRect(); move(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))); };
-  let on = false; el.addEventListener('pointerdown', (e) => { if (e.button) return; on = true; el.setPointerCapture(e.pointerId); at(e); e.preventDefault(); el.focus?.({ preventScroll: true }); });
-  el.addEventListener('pointermove', (e) => { if (on) at(e); }); for (const kind of ['pointerup', 'pointercancel']) el.addEventListener(kind, () => { if (on) { on = false; end(); } }); return el;
+  let on = false, from = null; // `from`: a finger that may be only passing, to scroll the page
+  el.addEventListener('pointerdown', (e) => { if (e.button) return; if (e.pointerType === 'touch' && getComputedStyle(el).touchAction !== 'none') { from = e; return; } on = true; el.setPointerCapture(e.pointerId); at(e); e.preventDefault(); el.style.outline = 'none'; el.focus?.({ preventScroll: true }); });
+  el.addEventListener('keydown', () => { el.style.outline = ''; });
+  el.addEventListener('pointermove', (e) => { if (from && Math.abs(e.clientX - from.clientX) > 6 && Math.abs(e.clientX - from.clientX) > Math.abs(e.clientY - from.clientY)) { from = null; on = true; el.setPointerCapture(e.pointerId); } if (on) at(e); });
+  for (const kind of ['pointerup', 'pointercancel']) el.addEventListener(kind, (e) => { if (from && kind === 'pointerup') { on = true; at(e); } from = null; if (on) { on = false; end(); } }); return el;
 }
 
 export class Filters {

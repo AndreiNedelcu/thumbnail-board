@@ -5,7 +5,7 @@ import { Grid } from './grid.js';
 import { Filters } from './filters.js';
 import * as board from './board.js';
 import { START, filters } from './steps.js';
-import { h, ico, btn, facts } from './parts.js';
+import { h, ico, btn, facts, sideways } from './parts.js';
 import { large, begin } from './pictures.js';
 
 export const still = matchMedia('(prefers-reduced-motion:reduce)');
@@ -23,9 +23,14 @@ export class Top extends Wall {
     this.mix = item('shuffle', 'Shuffle', () => this.shuffle()); this.saved = item('save', 'Saved', () => this.go({ ...START, saved: !this.s.saved }));
     this.menu = h('nav.menu', {}, this.mix, this.saved, item('inbox', 'Inbox', () => this.openInbox(), this.n));
     this.up = btn('up', 'Back to top', () => scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }), '.up'); this.away = btn('left', 'Back', () => this.back(), '.away');
-    this.sort = h('div.sorting.sortbar.glass'); this.root.classList.add('top'); this.root.dataset.ui = this.ui; this.root.replaceChildren(...this.arrange(), this.wall, this.sort, this.choices()); this.pointing();
+    this.sort = h('div.sorting.sortbar.glass'); this.root.classList.add('top'); this.root.dataset.ui = this.ui; this.crown = h('header.crown'); this.root.replaceChildren(this.crown, ...this.arrange(), this.wall, this.sort, this.choices()); this.pointing(); this.seat(); matchMedia('(max-width:760px)').addEventListener('change', () => { this.seat(); this.scrolled(); });
+    const view = window.visualViewport, high = () => this.root.style.setProperty('--high', `${view.height}px`); if (view) { high(); view.addEventListener('resize', high); }
     addEventListener('pointerdown', (e) => { if (this.asking && !this.seek.contains(e.target)) this.close(); });
     addEventListener('scroll', () => this.scrolled(), { passive: true }); this.lift = () => {};
+  }
+  /** On the phone the name has a line of its own, the filters another, and the arrow is where the thumb is. */
+  seat() {
+    const phone = this.phone; if (phone) { this.crown.append(this.title1); this.filters.el.before(this.filters.tokens); this.root.append(this.up); } else { this.nook?.prepend(this.title1); (this.nook || this.bar.firstChild).append(this.up); this.seek.prepend(this.filters.tokens); } this.crown.hidden = !phone || !this.nook;
   }
   /** How far the top has turned into the bar, from 0 to 1. Only the bar hears it: the wall is not drawn again for it. */
   scrolled() {
@@ -81,6 +86,7 @@ export class Top extends Wall {
   }
   tint(hex, how) {
     const f = () => ({ ...this.s.f, colour: this.tone }), first = this.filters.fresh; this.tone = hex;
+    if (how === 'live' && first && this.filters.tokens.hidden) this.root.classList.add('fresh'); else if (how !== 'live') this.root.classList.remove('fresh'); // nothing moves under his finger
     if (how !== 'live') { clearTimeout(this.pace); this.pace = 0; this.dragging = false; this.filters.fresh = false; this.filter(f(), first ? 'new' : 'same'); return; }
     this.dragging = true; if (first) { this.filters.fresh = false; this.filter(f(), 'new'); return; } this.pace ||= setTimeout(() => { this.pace = 0; this.filter(f(), 'live'); }, board.quick() ? 24 : 90);
   }
@@ -110,13 +116,18 @@ export class Top extends Wall {
   // ---------- the one he picks: its pieces ----------
   article(id) {
     const old = this.piece; if (old?.id === id) { if (old.edition !== board.edition) { old.edition = board.edition; old.near(); } return old; }
-    const x = this.get(id), shot = h('div.t.shot', { 'data-pic': id, draggable: 'true', style: `background:#${x.k || '1a1a1c'}` }, large(x), h('button.open', { 'aria-label': x.t || x.c, onclick: () => this.solo(id) })), about = h('section.about'), near = h('div.near');
-    const box = h('article.pick', { 'aria-label': x.t, tabindex: '-1' }, ...this.compose({ id, x, shot, about, near })), piece = { id, box, edition: board.edition };
+    const x = this.get(id), shot = h('div.t.shot', { 'data-pic': id, draggable: 'true', style: `background:#${x.k || '1a1a1c'}` }, large(x), h('button.open', { 'aria-label': x.t || x.c, onclick: () => { if (!this.phone) this.solo(id); } })), about = h('section.about'), near = h('div.near');
+    const box = h('article.pick', { 'aria-label': x.t, tabindex: '-1' }, ...this.compose({ id, x, shot, about, near })), piece = { id, box, edition: board.edition }; this.swipes(shot);
     piece.about = () => this.know(id, (known) => about.replaceChildren(...this.about(id, known).flat().filter(Boolean))); piece.near = () => {
       const answer = board.similar(id), fill = (ids) => this.neighbours(near, ids), known = board.known(answer), mine = ({ ids }) => fill(ids.filter((o) => o !== id && board.get1(o)));
       if (known) mine(known); else { fill(Array(this.columns * 2).fill(null)); answer.then((all) => { if (this.piece === piece) mine(all); }, () => { if (this.piece === piece) fill([]); }); }
     };
     this.piece = piece; piece.about(); piece.near(); return piece;
+  }
+  /** With a finger, the one beside it. */
+  swipes(shot) {
+    let x0 = null; sideways(shot); shot.addEventListener('pointerdown', (e) => { x0 = e.pointerType === 'mouse' ? null : e.clientX; });
+    shot.addEventListener('pointerup', (e) => { const d = x0 === null ? 0 : e.clientX - x0; x0 = null; if (Math.abs(d) > 44) this.slide(d < 0 ? 1 : -1); });
   }
   neighbours(box, ids) {
     box.replaceChildren(...ids.map((id) => { const e = this.tile(id, this.mates), img = e.querySelector('img[data-src]'); if (img) { img.loading = 'lazy'; begin(img); } return e; })); box.closest('.pick, .loupe')?.classList.toggle('alone', !ids.length);

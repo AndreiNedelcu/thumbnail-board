@@ -9,7 +9,7 @@ export class Wall extends Top {
   get ui() { return '1'; }
   get alone() { return true; } // the one he picks takes the page
   arrange() {
-    this.bar = h('div.dock', {}, h('div.main', {}, h('div.left', {}, this.title1, this.up, this.away), this.seek, this.menu), this.filters.el); this.strip = h('div.strip.scroll'); return [this.bar, this.strip];
+    this.bar = h('div.dock', {}, h('div.main', {}, this.nook = h('div.left', {}, this.title1, this.up), this.away, this.seek, this.menu), this.filters.el); this.strip = h('div.strip.scroll'); return [this.bar, this.strip];
   }
   draw(y) {
     if (!this.picked) { super.draw(y); if (y !== undefined && this.s.view !== 'inbox') { scrollTo(0, y); this.grid.now(); } return; }

@@ -11,7 +11,7 @@ export class Wall extends Top {
   }
   get dock() { return Math.max(0, this.wall.offsetTop - this.bar.offsetHeight + 112); }
   get fold() { return 112; }
-  get asked() { const n = this.s.saved ? board.all().filter((x) => x.s).length : this.total; return this.s.f ? '' : `Search ${n ? `${n} ` : ''}${this.s.saved ? 'saved' : 'thumbnails'}`; }
+  get asked() { const n = this.s.saved ? board.all().filter((x) => x.s).length : this.total; return this.s.f ? '' : this.phone ? (this.s.saved ? 'Search saved' : `Search ${n}`) : `Search ${n ? `${n} ` : ''}${this.s.saved ? 'saved' : 'thumbnails'}`; }
   offer() { this.more.replaceChildren(...[this.recents(3), h('div.ideas', {}, this.ideas(8))].filter(Boolean)); }
   hang(piece) {
     if (!piece) { this.piece = null; this.grid.part(null, null); return; }
