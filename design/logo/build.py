@@ -232,11 +232,11 @@ def main():
         if os.path.exists(ICTOOL) and RIM is None: measure_rim(doc); document(name)
         out = f'{HERE}/{name}'; os.makedirs(out, exist_ok=True)
         loose(name, 512, VIEW[name]).save(f'{out}/mark.png', optimize=True)
-        for size in (180, 512): on_ground(name, size).convert('RGB').save(f'{out}/icon-{size}.png', optimize=True)
+        on_ground(name, 180).convert('RGB').save(f'{out}/apple-touch-icon.png', optimize=True)
         open(f'{out}/small.svg', 'w').write(SMALL[name])
         if os.path.exists(ICTOOL):
-            for look, extra in (('Default', []), ('ClearLight', []), ('TintedDark', ['--tint-color', '0.6', '--tint-strength', '0.8'])):
-                export(doc, f'{out}/ictool-{look}.png', look, 512, extra)
+            for look, rendition, extra in (('icon', 'Default', []), ('clear', 'ClearLight', []), ('tinted', 'TintedDark', ['--tint-color', '0.6', '--tint-strength', '0.8'])):
+                export(doc, f'{out}/{look}.png', rendition, 512, extra)
         print(name)
 
 

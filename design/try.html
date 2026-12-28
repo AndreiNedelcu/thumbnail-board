@@ -1,0 +1,3 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>html,body{margin:0;height:100%;background:#000}tb-wall,tb-side,tb-map{width:100%;height:100%}</style>
+<body><script src="prototypes/core.js"></script><script src="prototypes/wall.js"></script><script src="prototypes/side.js"></script><script src="prototypes/map.js"></script>
+<script>const [n,s]=(location.hash.slice(1)||'wall-board').split('-');const e=document.createElement('tb-'+n);document.body.append(e);e.show(s);window.el=e;</script>
