@@ -5,7 +5,7 @@ import * as inbox from './inbox.js';
 import { hold, owner, token, setToken } from './api.js';
 import { Steps, START } from './steps.js';
 import { h, ico, btn, colour, COLOURS, tagName, slug, facts, sideways } from './parts.js';
-import { picture, large, png, sharpen, rest, look, carry } from './pictures.js';
+import { picture, begin, large, png, sharpen, rest, look, carry } from './pictures.js';
 
 const UNDO = 5000, SCREENFUL = 60;
 const still = matchMedia('(prefers-reduced-motion:reduce)'), small = matchMedia('(max-width:760px)');
@@ -44,7 +44,7 @@ export class App {
       if (changed) empty && at === this.s && further && this.s.view !== 'inbox' ? this.show(Math.max(scrollY, this.steps.y)) : this.renew(); this.sharp();
     } catch { if (!board.all().length) this.root.classList.add('off'), this.none('No connection', 'Retry', () => { this.root.classList.remove('off'); this.loading(); this.refresh(true); }); else if (!board.whole) this.say('No connection', () => this.refresh(), 'Retry'); else if (first) this.say('No connection'); }
   }
-  async inboxNow() { try { if (await inbox.load()) this.s.view === 'inbox' && !this.page.length ? this.draw() : this.count(); } catch { /* the next time */ } }
+  async inboxNow() { try { if (await inbox.load()) this.s.view !== 'inbox' ? this.count() : this.page.length ? this.arrived() : this.draw(); } catch { /* the next time */ } }
   async openInbox() { if (!token() && !(await this.signIn())) return; this.go({ ...START, view: 'inbox' }); this.inboxNow(); }
   get(id) { return board.get1(id) || inbox.get(id) || board.binned(id); }
 
@@ -177,26 +177,18 @@ export class App {
     board.remember(this.s.q);
   }
 
-  // ---------- the inbox: a screenful on the computer, one at a time on the phone ----------
-  page = [];
-  /** How many fit, so that the least is left empty. */
-  fit(W, H, [least, most], gap) {
-    let best = [0, 1, 1, Math.min(W, most)];
-    for (let n = 1; n < 10; n++) for (let r = 1; r < 10; r++) {
-      const w = Math.min(most, Math.floor((W - (n - 1) * gap) / n), Math.floor(((H - (r - 1) * gap) / r) * (16 / 9)));
-      if (w >= least && w * w * n * r > best[0]) best = [w * w * n * r, n, r, w];
-    }
-    return best.slice(1);
-  }
+  // ---------- the inbox: all of them on the computer, one at a time on the phone ----------
+  page = []; // the ones he has had in front: a decision is only about these
   views(id) { const { n } = this.get(id); return n && h('span.n', { 'aria-label': `${n} views` }, n); }
-  choice(id, w) {
-    const x = this.get(id);
-    return h('div.t', { 'data-id': id, style: `background:#${x.k || '1a1a1c'}` }, picture(x, w * devicePixelRatio, { high: true }), h('button.open', { 'aria-label': `${x.t}, ${x.c}`, 'aria-pressed': 'false' }), h('span.ok', { html: ico('check').innerHTML }), this.views(id));
+  choice(id, w, i) {
+    const x = this.get(id), img = picture(x, w * devicePixelRatio, { later: true }); begin(img, i < 30); // the first ones first, the rest behind
+    return h('div.t', { 'data-id': id, style: `background:#${x.k || '1a1a1c'}` }, img, h('button.open', { 'aria-label': `${x.t}, ${x.c}`, 'aria-pressed': 'false' }), h('span.ok', { html: ico('check').innerHTML }), this.views(id));
   }
-  mark(id) { this.yes.has(id) ? this.yes.delete(id) : this.yes.add(id); this.marks(); }
+  mark(id) { this.yes.has(id) ? this.yes.delete(id) : this.yes.add(id); this.saw(id); this.marks(); }
+  saw(id) { if (this.page.includes(id)) return; this.page.push(id); inbox.see([id]); this.count(); }
   marks() {
     const box = this.$('.sheet'); for (const t of box.querySelectorAll('.t')) { const on = this.yes.has(t.dataset.id); t.classList.toggle('yes', on); t.querySelector('.open').setAttribute('aria-pressed', on); }
-    box.classList.toggle('some', this.page.some((id) => this.yes.has(id))); this.count();
+    this.count();
   }
   get verdict() { const n = this.page.length, k = this.page.filter((id) => this.yes.has(id)).length; return k ? `Keep ${k}, drop ${n - k}` : `Drop ${n}`; }
   commit() {
@@ -282,5 +274,5 @@ export class App {
     return false;
   }
   /** What the layer has to say. */
-  draw() {} resized() {} loading() {} none() {} count() {} renew() {} moved() {} offer() {}
+  draw() {} arrived() {} resized() {} loading() {} none() {} count() {} renew() {} moved() {} offer() {}
 }
