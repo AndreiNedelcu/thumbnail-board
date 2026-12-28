@@ -9,7 +9,7 @@ const MOST = matchMedia('(max-width:760px)').matches ? 6 : 24; // pictures out o
 export class Grid {
   /** tile(id) gives the element of one, with its picture still to be asked for. */
   constructor(tile) {
-    this.tile = tile; this.el = h('div.grid'); this.blocks = [];
+    this.tile = tile; this.el = h('div.grid'); this.blocks = []; this.ids = []; this.lead = []; this.cells = 0;
     this.near = new IntersectionObserver((all) => { for (const { target: b, isIntersecting: on } of all) if (!on) { if (b.on) stop(b); } else if (!b.on) this.fill(b); this.soon(); }, { rootMargin: `${NEAR * 100}% 0px` });
     this.far = new IntersectionObserver((all) => { for (const e of all) if (!e.isIntersecting) this.clear(e.target); }, { rootMargin: `${FAR * 100}% 0px` });
     let y = scrollY, t = 0; this.fast = false;
@@ -21,18 +21,35 @@ export class Grid {
   }
   /** `lead`: what comes before the first one and the cells it takes. */
   show(ids, columns, lead = [], cells = 0, y) {
+    const more = columns === this.columns && cells === this.cells && lead.length === this.lead.length && lead.every((e, i) => e === this.lead[i]) && this.ids.length > 0 && this.ids.length <= ids.length && this.ids.every((id, i) => id && id === ids[i]);
+    more ? this.grow(ids) : this.build(ids, columns, lead, cells);
+    if (y !== undefined && Math.abs(y - scrollY) > 1) scrollTo(0, y); this.now(); // going to where he is would stop him if he is on the move
+    for (const b of this.blocks) if (!b.seen) { b.seen = true; this.near.observe(b); this.far.observe(b); }
+  }
+  build(ids, columns, lead, cells) {
     this.near.disconnect(); this.far.disconnect(); for (const b of this.blocks) if (b.on) stop(b);
     const same = lead.length && lead === this.lead ? this.blocks[0] : null; // the one he picked is already in its place: only what is around it changes
-    const size = columns * ROWS, first = Math.max(0, size - cells); this.ids = ids; this.columns = columns; this.lead = lead; this.cells = cells;
-    this.blocks = []; let at = 0;
-    while (at < ids.length || (lead.length && !this.blocks.length)) {
-      const n = this.blocks.length ? size : first, block = h('div.block', { style: `--rows:${Math.max(lead.length && !this.blocks.length ? ROWS : 1, Math.ceil(((this.blocks.length ? 0 : cells) + Math.min(n, ids.length - at)) / columns))}` });
-      block.from = at; block.to = Math.min(ids.length, at + n); block.lead = this.blocks.length ? [] : lead; at += n; this.blocks.push(block);
-    }
-    if (same) { const now = this.blocks[0]; Object.assign(same, { from: now.from, to: now.to, on: false }); same.style.cssText = now.style.cssText; while (same.children.length > lead.length) same.lastChild.remove(); this.blocks[0] = same; }
+    Object.assign(this, { ids, columns, lead, cells, blocks: [] }); this.cut();
+    if (same) { const now = this.blocks[0]; Object.assign(same, { from: now.from, to: now.to, on: false, seen: false }); same.style.cssText = now.style.cssText; while (same.children.length > lead.length) same.lastChild.remove(); this.blocks[0] = same; }
     for (const b of [...this.el.children]) if (b !== same) b.remove(); this.el.append(...this.blocks.slice(same ? 1 : 0));
-    if (y !== undefined) scrollTo(0, y); this.now();
-    for (const b of this.blocks) { this.near.observe(b); this.far.observe(b); }
+  }
+  /** The same ones and more behind: what he sees, holds or is pressing stays where it is, and only what is new comes in. */
+  grow(ids) {
+    const last = this.blocks.at(-1), had = last.to; this.ids = ids;
+    for (const b of this.blocks) if (b.on) [...b.querySelectorAll(':scope > .t[data-id]')].forEach((e) => { const now = this.tile(e.dataset.id); if (now !== e) e.replaceWith(now); }); // the same element, unless its picture changed
+    this.size(last); if (last.on) last.append(...ids.slice(had, last.to).map((id) => this.tile(id)));
+    const n = this.blocks.length; this.cut(); this.el.append(...this.blocks.slice(n));
+  }
+  /** The blocks that are missing for the ids there are. */
+  cut() {
+    const { ids, lead } = this;
+    while ((this.blocks.at(-1)?.to ?? 0) < ids.length || (lead.length && !this.blocks.length)) {
+      const block = h('div.block'); block.from = this.blocks.at(-1)?.to ?? 0; block.lead = this.blocks.length ? [] : lead; this.blocks.push(block); this.size(block);
+    }
+  }
+  size(block) {
+    const { ids, columns } = this, first = block === this.blocks[0], cells = first ? this.cells : 0;
+    block.to = Math.min(ids.length, block.from + Math.max(0, columns * ROWS - cells)); block.style.setProperty('--rows', Math.max(first && this.lead.length ? ROWS : 1, Math.ceil((cells + block.to - block.from) / columns)));
   }
   /** Fills what is on the screen without waiting for the next frame. */
   now() {

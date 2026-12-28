@@ -36,7 +36,7 @@ export class Wall extends App {
     this.wall.hidden = sorting; this.wall.inert = !!s.one; this.$('.sheet')?.remove(); this.$('.one')?.remove(); if (sorting) this.sheet(); else this.page = [];
     if (!sorting) {
       const key = JSON.stringify([s.q.trim(), top, s.saved, s.seed, n, board.edition]), ids = this.list();
-      if (key === this.showing) { if (y !== undefined) { scrollTo(0, y); this.grid.now(); } }
+      if (key === this.showing) { if (y !== undefined && Math.abs(y - scrollY) > 1) { scrollTo(0, y); this.grid.now(); } }
       else if (Array.isArray(ids)) { this.showing = key; this.fill(ids, y); }
       else {
         if (top && top !== this.shown) { this.showing = null; this.fill(Array(24).fill(null), 0); }
@@ -55,7 +55,7 @@ export class Wall extends App {
   }
   renew() { // the list changed under him: what he is looking at does not move
     if (this.s.view === 'inbox') return this.paintBar(); const had = this.focused, a = scrollY > 40 ? this.grid.anchor : null; this.showing = null; this.draw(a ? undefined : scrollY);
-    const p = a && this.grid.place(a.id); if (p) { scrollTo(0, p.y - a.off); this.grid.now(); } this.focus(had);
+    const now = a && this.$(`.block .t[data-id="${a.id}"]`)?.getBoundingClientRect().top, p = a && !(Math.abs(now - a.off) < 1) && this.grid.place(a.id); if (p) { scrollTo(0, p.y - a.off); this.grid.now(); } this.focus(had);
   }
   resized() { if (this.s.view === 'inbox') this.draw(); else if (this.columns !== this.grid.columns) { this.pool.clear(); this.renew(); } }
   moved() { this.grid.now(); }

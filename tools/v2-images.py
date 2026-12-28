@@ -13,7 +13,7 @@ runs every few minutes for new pictures. It needs SUPABASE_URL (or TB_V2_API) an
 without a cache header. Storage copies each one onto itself with the right header, so nothing is uploaded again. It
 checks the first one before going on, and can be stopped and run again.
 """
-import argparse, base64, hashlib, io, json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import argparse, base64, contextlib, hashlib, io, json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -145,6 +145,9 @@ def cmd_upload(a):
                 source = io.BytesIO(response.read())
         files = make(source, a.out, name) if name not in done else {w: a.out / f"w{w}" / f"{name}.webp" for w in QUALITY}
         call("POST", a.api + "/light", owner, {"hash": name, **{f"w{w}": base64.b64encode(f.read_bytes()).decode() for w, f in files.items()}})
+        for w in QUALITY:  # asked for once from here, the CDN near the owner has it when he comes; if it fails, he only waits a little more
+            with contextlib.suppress(Exception), urllib.request.urlopen(f"{project}{BUCKET}w{w}/{name}.webp", timeout=60) as response:
+                response.read()
 
     done = set(ready)
     failed = each(missing, one, min(a.workers, 6))

@@ -8,9 +8,15 @@
 <link rel="preconnect" href="https://zdodflwtphnzvfkuarmn.supabase.co" crossorigin>
 <link rel="preconnect" href="https://zdodflwtphnzvfkuarmn.supabase.co">
 <script>
-// The board is on its way before the code of the page is here. web/api.js takes the address from this line.
+// The board is on its way before the code of the page is here; with none kept in this browser, its first ones go ahead of it.
+// web/api.js takes the address from here.
 window.TB2 = { host: /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '' : 'https://zdodflwtphnzvfkuarmn.supabase.co' };
-TB2.board = fetch(TB2.host + '/functions/v1/board-v2/board').catch(() => null);
+(() => {
+  const ask = (top, priority) => fetch(TB2.host + '/functions/v1/board-v2/board' + top, { priority }).catch(() => null);
+  let kept; try { kept = localStorage.getItem('tb2-board'); } catch { /* it keeps nothing */ }
+  if (!kept) TB2.top = ask('?top=60', 'high');
+  TB2.board = ask('', kept ? 'auto' : 'low');
+})();
 </script>
 <link rel="icon" href="web/logo/icon-32.png" sizes="32x32">
 <link rel="icon" href="web/logo/icon.svg" type="image/svg+xml">

@@ -13,7 +13,7 @@ const python = process.env.TB_PYTHON || 'python3', folder = mkdtempSync(join(tmp
 let ready = true;
 try { execFileSync(python, ['-c', 'import PIL'], { stdio: 'ignore' }); execFileSync('cwebp', ['-version'], { stdio: 'ignore' }); } catch { ready = false; }
 
-const files = new Map(), light = new Map(), copies = [];
+const files = new Map(), light = new Map(), copies = [], asked = [];
 let copyWorks = true;
 const server = createServer(async (req, res) => {
   let raw = ''; for await (const chunk of req) raw += chunk;
@@ -27,6 +27,7 @@ const server = createServer(async (req, res) => {
     assert.equal(req.headers['x-upsert'], 'true'); assert.equal(body.copyMetadata, false); assert.equal(body.sourceKey, body.destinationKey);
     copies.push(body.sourceKey); if (copyWorks) files.get(body.sourceKey).cache = body.metadata.cacheControl; return send({ Key: body.destinationKey });
   }
+  if (path.endsWith('.webp')) asked.push(path.split('/thumbnails/')[1]); // it answers 404: the tool does not mind
   const file = files.get(path.split('/').pop());
   return file ? res.writeHead(200, { 'Cache-Control': file.cache }).end(file.bytes) : send({}, 404);
 });
@@ -53,6 +54,7 @@ test('the images tool', { skip: !ready && 'needs Pillow and cwebp' }, async (t) 
     const { code, out } = await run('upload');
     assert.equal(code, 0, out); assert.match(out, /sent 3/);
     assert.deepEqual([...light.values()].map((l) => l.map((d) => d.width + 'x' + d.height).join(' ')).sort(), ['480x360 320x240', '640x360 320x180', '640x360 320x180']);
+    assert.deepEqual(asked.sort(), [...light.keys()].flatMap((h) => [`w320/${h}.webp`, `w640/${h}.webp`]).sort(), 'each copy is asked for once, so it is quick for him');
     assert.match((await run('upload')).out, /^0 pictures/);
   });
   await t.test('cache: a dry run changes nothing, a first copy that did not work stops it', async () => {

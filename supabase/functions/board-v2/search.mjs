@@ -11,7 +11,15 @@ function item(url, name = 'id') {
 }
 
 export const routes = {
-  'GET /board': async ({ store }) => ({ items: await store.rpc('tb2_board_list', {}) }),
+  // ?top=60: only the first ones, for a browser that has no board kept. The page asks for the whole list at the same time.
+  'GET /board': async ({ store, url }) => {
+    const top = Math.min(200, Number.parseInt(url.searchParams.get('top'), 10) || 0);
+    if (top < 1) return { items: await store.rpc('tb2_board_list', {}) };
+    try { return { items: await store.rpc('tb2_board_top', { top }) }; } catch (error) {
+      if (error.code !== '42883' && !/PGRST202|42883/.test(error.message)) throw error; // until migration 202612280005 is applied
+      return { items: (await store.rpc('tb2_board_list', {})).slice(0, top) };
+    }
+  },
 
   'GET /search': async ({ store, url }) => {
     const q = (url.searchParams.get('q') || '').trim().slice(0, 200), alike = url.searchParams.has('like') ? item(url, 'like') : null;

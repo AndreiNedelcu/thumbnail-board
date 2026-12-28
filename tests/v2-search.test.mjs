@@ -77,6 +77,14 @@ test('the board is compact, newest first, and answers 304', async () => {
   assert.equal(items[0].k, undefined, 'a thumbnail without a record is on the board all the same');
   assert.equal((await call('/board', { 'If-None-Match': r.headers.get('ETag') })).status, 304);
 });
+test('the first ones alone are the start of the whole list, with or without their migration', async () => {
+  const top = async (n) => { const r = await call('/board?top=' + n); assert.equal(r.status, 200); return (await r.json()).items; }, { items } = await (await call('/board')).json();
+  assert.ok(items.length > 2); assert.deepEqual(await top(2), items.slice(0, 2)); assert.deepEqual(await top(200), items.slice(0, 200));
+  for (const odd of ['0', '-3', 'x', '']) assert.deepEqual(await top(odd), items, 'anything odd is the whole board');
+  await store.db.exec('alter function tb2_board_top(integer) rename to tb2_board_later');
+  try { assert.deepEqual(await top(2), items.slice(0, 2)); } finally { await store.db.exec('alter function tb2_board_later(integer) rename to tb2_board_top'); }
+});
+
 test('similar leaves out what is no longer on the board', async () => {
   assert.deepEqual((await (await call('/similar?id=' + id(1))).json()).ids, [id(3), id(2)]);
   assert.deepEqual((await (await call('/similar?id=' + id(6))).json()).ids, []);

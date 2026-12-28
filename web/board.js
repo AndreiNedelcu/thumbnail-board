@@ -6,6 +6,7 @@ let items = [], by = new Map(), tests = new Map(), version = null;
 export let edition = 0; // one more each time the list is another
 export let whole = false; // false while the first ones are here and the rest is coming
 const gone = new Set(); // deleted a moment ago: a list that was already on its way does not bring them back
+const chosen = new Map(); // id → { saved, until } the same, for what he saved or took out of his saved ones
 
 export const all = () => items;
 export const get1 = (id) => by.get(id);
@@ -13,7 +14,7 @@ export const test = (id) => tests.get(id); // { letter, all } when its video has
 export const isSaved = (id) => !!by.get(id)?.s;
 
 function take(list) {
-  edition++; items = list.filter((x) => !gone.has(x.id)); by = new Map(items.map((x) => [x.id, x])); tests = new Map();
+  edition++; items = list.filter((x) => !gone.has(x.id)); for (const x of items) { const his = chosen.get(x.id); if (his) if (his.saved) x.s = 1; else delete x.s; } by = new Map(items.map((x) => [x.id, x])); tests = new Map();
   const videos = Map.groupBy ? Map.groupBy(items, (x) => x.v || x.id) : items.reduce((m, x) => m.set(x.v || x.id, [...(m.get(x.v || x.id) || []), x]), new Map());
   for (const group of videos.values()) {
     if (group.length < 2) continue;
@@ -34,23 +35,19 @@ function keep(same) { // he changed something here: the copy follows, and stops 
   clearTimeout(writing); writing = setTimeout(() => local.set(CACHE, { version, items }), 200);
 }
 
-/** Asks for the board. `early` gets the first ones while the rest is still coming. True when something changed. */
-export async function load(early) {
-  const sent = globalThis.TB2?.board; if (sent) globalThis.TB2.board = null; // the one index.html asked for
+let coming = null;
+/** Asks for the board. `early` hears that the first ones are here, when the rest is still coming. True when something changed. */
+export function load(early) { return coming ||= ask(early).finally(() => { coming = null; }); }
+/** For what needs all of them: a search, a shuffle, the saved ones. */
+export const complete = () => (whole ? Promise.resolve() : load());
+async function ask(early) {
+  const { top, board: sent } = globalThis.TB2 || {}, since = sent ? 0 : performance.now(); if (sent) globalThis.TB2.top = globalThis.TB2.board = null; // the ones index.html asked for
+  if (early) top?.then((r) => (r?.ok ? r.json() : null)).then((first) => { if (first?.items.length && !whole) { take(first.items); early(); } }).catch(() => {}); // without them, the whole list
   const first = await sent, response = first?.ok ? first : await get('/board'), tag = response.headers.get('ETag');
   if (tag && tag === version) { response.body?.cancel(); return false; }
-  take((early ? await stream(response, early) : await response.json()).items);
-  version = tag; whole = true; keep(true); return true;
-}
-async function stream(response, early) {
-  const reader = response.body.getReader(), decoder = new TextDecoder(); let text = '', shown = false;
-  for (;;) {
-    const { done, value } = await reader.read(); text += decoder.decode(value, { stream: !done });
-    if (done) return JSON.parse(text);
-    if (shown || text.length < 14000) continue;
-    const end = text.lastIndexOf('},{'); // the newest come first: enough for the first screen
-    if (end > 0) try { take(JSON.parse(text.slice(0, end) + '}]}').items); shown = true; early(); } catch { /* cut inside a title: the next piece will do */ }
-  }
+  const { items: list } = await response.json();
+  for (const [id, his] of chosen) if (his.until < since) chosen.delete(id); // this list already knows
+  take(list); version = tag; whole = true; keep(true); return true;
 }
 
 // ---- What the server knows of each one, asked once ----
@@ -83,9 +80,9 @@ const saving = new Map();
 /** At once here; the server hears it in order, one call at a time for each thumbnail. */
 export function save(id, saved) {
   const x = by.get(id); if (!x) return Promise.resolve();
-  if (saved) x.s = 1; else delete x.s; keep();
+  const his = { saved, until: Infinity }; chosen.set(id, his); if (saved) x.s = 1; else delete x.s; keep();
   const next = (saving.get(id) || Promise.resolve()).catch(() => {}).then(() => mine('/save', { id, saved }));
-  saving.set(id, next);
+  saving.set(id, next); next.then(() => { his.until = performance.now(); }, () => { if (chosen.get(id) === his) chosen.delete(id); });
   return next.catch((error) => { if (saving.get(id) === next) { const now = by.get(id); if (now) { if (saved) delete now.s; else now.s = 1; } keep(); } throw error; });
 }
 export async function tag(id, tags) {

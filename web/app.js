@@ -38,9 +38,11 @@ export class App {
   async refresh(first) {
     this.at = Date.now(); this.inboxNow();
     try {
-      const empty = !board.all().length, changed = await board.load(empty && (() => { if (this.s.view !== 'inbox') this.show(this.steps.y); }));
-      if (changed) empty && this.s.view !== 'inbox' ? this.show(Math.max(scrollY, this.steps.y)) : this.renew();
-    } catch { if (!board.all().length) this.root.classList.add('off'), this.none('No connection', 'Retry', () => { this.root.classList.remove('off'); this.loading(); this.refresh(true); }); else if (first) this.say('No connection'); }
+      const empty = !board.all().length, at = this.s; let landed = null; // where the first ones left him, when they came ahead
+      const changed = await board.load(empty && (() => { const id = this.s.one || this.s.trail.at(-1); if (this.s.view !== 'inbox' && (!id || board.get1(id))) { this.show(Math.max(scrollY, this.steps.y)); landed = scrollY; } }));
+      const further = landed === null || (landed < this.steps.y && scrollY === landed); // the page was too short to leave him where he was
+      if (changed) empty && at === this.s && further && this.s.view !== 'inbox' ? this.show(Math.max(scrollY, this.steps.y)) : this.renew(); this.sharp();
+    } catch { if (!board.all().length) this.root.classList.add('off'), this.none('No connection', 'Retry', () => { this.root.classList.remove('off'); this.loading(); this.refresh(true); }); else if (!board.whole) this.say('No connection', () => this.refresh(), 'Retry'); else if (first) this.say('No connection'); }
   }
   async inboxNow() { try { if (await inbox.load()) this.s.view === 'inbox' && !this.page.length ? this.draw() : this.count(); } catch { /* the next time */ } }
   async openInbox() { if (!token() && !(await this.signIn())) return; this.go({ ...START, view: 'inbox' }); this.inboxNow(); }
@@ -71,9 +73,11 @@ export class App {
   /** What the page shows, best first: the ids, or a promise when the server has to say. */
   list() {
     const { q, saved, seed } = this.s, top = this.top, words = q.trim(), here = (ids) => ids.filter((id) => id !== top && board.get1(id) && (!saved || top || board.isSaved(id)));
-    if (!words && !top) return here(seed ? board.shuffled(seed) : board.all().map((x) => x.id));
     if (!top && board.isBin(words)) { const bin = board.deleted(), known = board.known(bin); return known ? known.ids.filter(board.binned) : bin.then(({ ids }) => ids); }
-    const answer = words ? board.search(words, top) : board.similar(top), known = board.known(answer);
+    const answer = words ? board.search(words, top) : top ? board.similar(top) : null;
+    if (!board.whole && (answer || saved || seed)) { answer?.catch(() => {}); return board.complete().then(() => this.list()); } // for these, the first ones are not enough
+    if (!answer) return here(seed ? board.shuffled(seed) : board.all().map((x) => x.id));
+    const known = board.known(answer);
     return known ? here(known.ids) : answer.then(({ ids }) => here(ids));
   }
 
@@ -95,7 +99,7 @@ export class App {
   }
   /** On the phone, the sharp copies of what he has in front, once everything has arrived. */
   sharp() {
-    clearTimeout(this.sharper); if (this.phone) this.sharper = setTimeout(() => {
+    clearTimeout(this.sharper); if (this.phone && board.whole) this.sharper = setTimeout(() => { // the whole list goes first
       const seen = [...this.root.querySelectorAll('.t[data-id] > img')].filter((i) => { const r = i.getBoundingClientRect(); return r.height && r.bottom > 0 && r.top < innerHeight; });
       if (seen.every((i) => i.complete)) for (const i of seen) sharpen(i, this.get(i.parentElement.dataset.id) || {});
     }, 260);
