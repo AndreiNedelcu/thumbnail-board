@@ -1,42 +1,21 @@
 {
   "manifest_version": 3,
   "name": "Thumbnail Board",
-  "version": "3.0",
-  "description": "One-click save: AI tags any YouTube thumbnail and publishes to your Thumbnail Board",
-  "permissions": [
-    "activeTab",
-    "scripting",
-    "tabs",
-    "storage"
-  ],
+  "version": "4.0",
+  "description": "Saves the YouTube thumbnail you are seeing to your board.",
+  "permissions": ["storage", "contextMenus", "scripting"],
   "host_permissions": [
     "https://www.youtube.com/*",
-    "http://localhost:3000/*",
-    "http://localhost:11434/*",
-    "https://*.workers.dev/*",
-    "https://img.youtube.com/*",
-    "https://*.supabase.co/*"
+    "https://zdodflwtphnzvfkuarmn.supabase.co/*"
   ],
-  "background": {
-    "service_worker": "background.js"
-  },
+  "background": { "service_worker": "background.js", "type": "module" },
   "content_scripts": [
-    {
-      "matches": [
-        "https://www.youtube.com/*"
-      ],
-      "js": [
-        "config.js",
-        "content.js"
-      ],
-      "css": [
-        "content.css"
-      ],
-      "run_at": "document_idle"
-    }
+    { "matches": ["https://www.youtube.com/*"], "js": ["youtube.js", "content.js"], "run_at": "document_idle" }
   ],
-  "icons": {
-    "48": "icon48.png",
-    "128": "icon128.png"
-  }
+  "action": {
+    "default_title": "Save this thumbnail",
+    "default_icon": { "48": "icon48.png", "128": "icon128.png" }
+  },
+  "options_page": "options.html",
+  "icons": { "48": "icon48.png", "128": "icon128.png" }
 }

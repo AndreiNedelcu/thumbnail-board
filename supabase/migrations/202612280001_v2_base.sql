@@ -23,7 +23,8 @@ create table public.tb2_variants (
   unique (video_id, hash)
 );
 
--- Everything on the board: each video's picture, then the variants kept apart.
+-- Everything on the board: each video's picture, then the variants. A variant is a reference of its own:
+-- it stays when the video's main picture is deleted.
 create view public.tb2_board with (security_invoker = true) as
   select v.id, v.id as video_id, false as variant, v.data->>'imageHash' as hash,
     coalesce(i.width, (v.data->>'imageWidth')::integer) as width, coalesce(i.height, (v.data->>'imageHeight')::integer) as height,
@@ -39,7 +40,7 @@ create view public.tb2_board with (security_invoker = true) as
   from public.tb2_variants a
   join public.tb_videos v on v.id = a.video_id
   join public.tb2_images i on i.hash = a.hash
-  where a.deleted_at is null and v.status = 'board' and v.deleted_at is null;
+  where a.deleted_at is null;
 
 alter table public.tb2_images enable row level security;
 alter table public.tb2_variants enable row level security;
