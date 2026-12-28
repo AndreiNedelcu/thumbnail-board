@@ -19,6 +19,11 @@ test('it reads, finds, orders and counts exactly like the database', async () =>
   for (const [what, list] of Object.entries(wrongs)) assert.deepEqual(list.slice(0, 3), [], what);
 });
 
+test('a word learnt from the records, after what is taken away, is what he looks for', async () => {
+  const s = await openSearchStore(EXAMPLE); assert.deepEqual(await s.rpc('tb2_read', { q: 'sin flecha casco' }), [{ not: ['arrow'] }, { not: ['"flecha'] }, { ideas: ['helmet'], word: 'casco', apart: true }]);
+  assert.deepEqual((await s.rpc('tb2_read', { q: 'sin flecha roja' })), [{ not: ['arrow+red'] }], 'and what is said of it still goes with it'); await s.db.close();
+});
+
 let store, board, quick; const kept = new Map(), realFetch = globalThis.fetch, calls = [], state = { files: 'gone', slow: 0, now: null };
 before(async () => {
   store = await openSearchStore(EXAMPLE); await store.db.query(`update tb_videos set data = jsonb_set(data, '{tags}', '["mine"]') where id = 'example0007'`); state.now = JSON.parse(await readFile(EXAMPLE + 'now.json'));

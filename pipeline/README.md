@@ -11,7 +11,7 @@ words.py + ideas.txt + lexicon.json   what each picture answers to
 filters.py                            what each picture can be picked by in the filters
 similar.py                            the similar lists
 index.py → upload.py                  the rows of the database, only the ones that changed
-         → pack.py                    the same in two files, for the page to search by itself
+         → pack.py                    the same in files, for the page to search by itself
 ```
 
 | Command (from the repository) | What it does |
@@ -30,7 +30,7 @@ index.py → upload.py                  the rows of the database, only the ones 
 
 A search also takes `sin`, `without`, `no` or a minus (what follows goes away, up to the next thing), quotes (that very word) and `#rrggbb` (that exact tone). How it is read: `tb2_read` in the migration.
 
-**The page searches by itself.** `web/search/search.js` is `tb2_read`, `tb2_answers`, `tb2_left` and `tb2_filters` written again, over two files that `pack.py` leaves in the bucket `search` after each sending: `index` (what each picture answers to, some 0.8 MB, another one each time) and `looks` (how pictures and ideas look, 1.8 MB, nearly always the same one). `now.json` says which ones are in use. The database answers until they have come, and searches inside the similar ones of a picture. A rule changed in one has to be changed in the other: `npm test` compares them over a made-up board (`tests/fixtures/search`, made by `example.py`), `compare.mjs` over the real one.
+**The page searches by itself.** `web/search/search.js` is `tb2_read`, `tb2_answers`, `tb2_left` and `tb2_filters` written again, over two files that `pack.py` leaves in the bucket `search` after each sending: `index` (what each picture answers to, some 0.8 MB, another one each time) and `looks` (how pictures and ideas look, 1.8 MB, nearly always the same one). A third one, `board`, is the list of `/board`, for the first visit of a browser. `now.json` says which ones are in use. The database answers until they have come, and searches inside the similar ones of a picture. A rule changed in one has to be changed in the other: `npm test` compares them over a made-up board (`tests/fixtures/search`, made by `example.py`), `compare.mjs` over the real one.
 
 The looks are rounded to whole steps (`Grid` in `pack.py`) and the database keeps those same numbers, so both give the same order and not a similar one.
 
