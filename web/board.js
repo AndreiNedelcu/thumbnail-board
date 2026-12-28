@@ -65,7 +65,7 @@ function pointer() {
 /** The list of that file, when it is not the one here. An older one is left: the CDN takes up to a minute to know of the last. */
 async function newer({ board: name, at }) {
   if (whole && name === list.version) { list.at = Math.max(list.at, at); return false; } if (whole && at < list.at) return false;
-  const response = await fetch(`${FILES}/${name}`); if (!response.ok) throw new Error(`${name}: ${response.status}`);
+  const response = await fetch(`${FILES}/${name}`, { priority: 'low' }); if (!response.ok) throw new Error(`${name}: ${response.status}`);
   return take({ version: name, at, items: await unzip(response).json() });
 }
 
@@ -122,9 +122,12 @@ const here = (value) => Object.assign(Promise.resolve(value), { value }), waited
 function find(kind, p) {
   const to = `/${kind}?${p}`; if (waited.has(to)) return waited.get(to); // the ones who wait for it find the same promise
   const mine = finder?.answer(kind, p); if (mine) return here(mine);
-  const theirs = once(to); if (finder || 'value' in theirs) return theirs;
-  bringing?.then((m) => m.hurry(), () => {});
-  const first = Promise.any([theirs, Promise.race([soon, tried]).then(() => finder?.answer(kind, p) ?? theirs)]).catch((error) => { throw error.errors[0]; });
+  const files = () => Promise.race([soon, tried]).then(() => finder?.answer(kind, p) ?? once(to)); let first;
+  if (!finder && !String(p)) first = files(); // the filters with nothing picked, asked for in case he opens them: that is no reason to ask the database
+  else {
+    const theirs = once(to); if (finder || 'value' in theirs) return theirs;
+    bringing?.then((m) => m.hurry(), () => {}); first = Promise.any([theirs, files()]).catch((error) => { throw error.errors[0]; });
+  }
   waited.set(to, first); first.then((value) => { first.value = value; }, () => {}).finally(() => setTimeout(() => waited.delete(to))); return first;
 }
 export const search = (q, like) => find('search', new URLSearchParams(like ? { q, like } : { q }));
