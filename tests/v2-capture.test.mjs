@@ -103,11 +103,18 @@ test('only whole pictures of a sane size get in, and only from him', async () =>
   assert.equal((await send(good.toString('base64'), { images: Array(7).fill(image(good)) })).status, 400);
   assert.equal((await call('POST', '/capture', { video: 'capture0009', images: [image(good)] }, 'wrong')).status, 401);
   assert.equal(await store.get('capture0009'), null);
-  assert.deepEqual(dimensions(webp('x', 720, 404)), { width: 720, height: 404 });
+});
+
+test('a WebP is kept as it came, under the same kind of name', async () => {
+  const picture = webp('variant', 720, 404); uploads = [];
+  assert.deepEqual(dimensions(picture), { width: 720, height: 404 });
+  assert.deepEqual((await call('POST', '/capture', { video: 'capture0007', images: [image(picture)] })).added, ['capture0007']);
+  assert.deepEqual(uploads, [`${hashOf(picture)}.jpg public, max-age=31536000, immutable`]);
+  assert.equal((await store.get('capture0007')).data.thumbnailUrl, `https://x.test/storage/v1/object/public/thumbnails/${hashOf(picture)}.jpg`);
 });
 
 test('the extension can ask what is already there', async () => {
-  assert.deepEqual((await call('GET', '/captured')).videos.sort(), ['capture0002', 'capture0004', 'capture0005', 'capture0006']);
+  assert.deepEqual((await call('GET', '/captured')).videos.sort(), ['capture0002', 'capture0004', 'capture0005', 'capture0006', 'capture0007']);
   assert.deepEqual((await call('GET', '/captured?video=capture0002')).pictures.map((p) => p.id.slice(0, 11)), Array(3).fill('capture0002'));
   assert.deepEqual((await call('GET', '/captured?video=capture0009')).pictures, []);
 });

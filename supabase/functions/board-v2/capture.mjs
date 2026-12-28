@@ -36,17 +36,29 @@ async function pictureFrom({ data, main }) {
   if (!size) throw new Problem(400, 'Send whole JPEG or WebP pictures');
   if (size.width < 160 || size.height < 90 || size.width > 4096 || size.height > 4096) throw new Problem(400, 'The picture is too small or too big');
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return { bytes, ...size, main: main === true, hash: Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('') };
+  return { bytes, ...size, webp: bytes[0] !== 0xff, main: main === true, hash: Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('') };
 }
 
-async function capture({ body, store }) {
+async function put(store, fetcher, path, bytes) {
+  const response = await fetcher(`${store.url}/storage/v1/object/thumbnails/${path}`, {
+    method: 'POST', body: bytes, signal: AbortSignal.timeout(30000),
+    headers: { apikey: store.key, Authorization: `Bearer ${store.key}`, 'Content-Type': 'image/webp', 'x-upsert': 'true', 'Cache-Control': 'public, max-age=31536000, immutable' },
+  });
+  if (!response.ok) throw new Error(`Storage refused ${path} (${response.status})`);
+  return `${store.url}/storage/v1/object/public/thumbnails/${path}`;
+}
+
+async function capture({ body, store, fetcher }) {
   if (!VIDEO.test(body.video || '')) throw new Problem(400, 'Which video?');
   if (!Array.isArray(body.images) || !body.images.length || body.images.length > MAX_PICTURES) throw new Problem(400, `Send 1 to ${MAX_PICTURES} pictures`);
   const sent = await Promise.all(body.images.map((image) => pictureFrom(image || {})));
   const pictures = sent.sort((a, b) => b.main - a.main).filter((p, i) => sent.findIndex((q) => q.hash === p.hash) === i);
   const info = Object.fromEntries(DETAILS.filter((k) => typeof body[k] === 'string' && body[k].trim()).map((k) => [k, body[k].trim().slice(0, 1000)]));
-  // Our own copy goes first. Its name is its content, so sending it twice changes nothing.
-  const stored = await Promise.all(pictures.map(async ({ bytes, ...picture }) => ({ ...picture, url: await store.uploadImage(bytes, picture.hash) })));
+  // Our own copy goes first. Its name is its content, so sending it twice changes nothing. Every original is `<hash>.jpg`:
+  // YouTube gives browsers the pictures of a test as WebP, and those keep their real type in the header.
+  const stored = await Promise.all(pictures.map(async ({ bytes, webp, ...picture }) => ({
+    ...picture, url: webp && store.url ? await put(store, fetcher, `${picture.hash}.jpg`, bytes) : await store.uploadImage(bytes, picture.hash),
+  })));
   return store.rpc('tb2_capture', { vid: body.video, info, pictures: stored });
 }
 
@@ -100,13 +112,7 @@ async function light({ body, store, fetcher }) {
     if (!size || size.width > width || size.width < 160) throw new Problem(400, `w${width} must be a WebP up to ${width} wide`);
     return { path: `w${width}/${body.hash}.webp`, bytes };
   });
-  await Promise.all(copies.map(async ({ path, bytes }) => {
-    const response = await fetcher(`${store.url}/storage/v1/object/thumbnails/${path}`, {
-      method: 'POST', body: bytes, signal: AbortSignal.timeout(30000),
-      headers: { apikey: store.key, Authorization: `Bearer ${store.key}`, 'Content-Type': 'image/webp', 'x-upsert': 'true', 'Cache-Control': 'public, max-age=31536000, immutable' },
-    });
-    if (!response.ok) throw new Error(`Storage refused ${path} (${response.status})`);
-  }));
+  await Promise.all(copies.map(({ path, bytes }) => put(store, fetcher, path, bytes)));
   if (!(await store.rpc('tb2_light', { picture: body.hash }))) throw new Problem(404, 'Nobody uses that picture');
   return { ok: true };
 }
