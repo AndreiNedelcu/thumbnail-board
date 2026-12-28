@@ -30,8 +30,9 @@ export class Wall extends Top {
   /** The next one comes in from its side. */
   passed(way) { if (!still.matches) this.$('.stage').animate([{ transform: `translateX(${way * 34}%)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
   paintBar() { super.paintBar(); for (const b of this.strip.children) b.setAttribute('aria-pressed', b.dataset.w.toLowerCase() === this.s.q.trim().toLowerCase()); }
+  get inSight() { return true; } // the words: they come with the first thumbnails, and at once from the last visit
   get words() { return this.words1; }
-  set words(all) { // they come after the wall: their room is kept
+  set words(all) {
     this.words1 = all; this.strip.replaceChildren(...(all || []).map((x) => h('button.idea', { 'data-w': x.w, onclick: () => (this.s.q === x.w ? this.home() : this.find(x.w)) }, picture({ ...x, t: '' }, 320), x.w))); this.paintBar();
   }
   offer() { this.more.replaceChildren(...[this.recents(3), h('div.sws', {}, this.swatches())].filter(Boolean)); }

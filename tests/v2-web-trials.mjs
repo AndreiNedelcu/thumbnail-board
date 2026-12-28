@@ -79,6 +79,13 @@ async function phone(ui) {
   await c.close();
 }
 
+// ---- the row of ideas of 1 does not wait for the whole board ----
+async function ideas() {
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 } }); await c.route(/board-v2\/board$/, async (r) => { await new Promise((d) => setTimeout(d, 2500)); await r.continue().catch(() => {}); });
+  const shown = async (what, ms) => { const p = await c.newPage(); await p.goto(`${URL0}/?ui=1`); check('1', what, await p.waitForFunction(() => document.querySelectorAll('.idea').length > 5, null, { timeout: ms }).then(() => true, () => false)); return p; };
+  const p = await shown('the ideas come before the whole board', 1500); await p.close(); await c.route(/board-v2\/suggest/, (r) => r.abort()); await shown('and from the last visit without asking', 600); await c.close();
+}
+
 // ---- an address with a search or a filter: the first visit, and the ones with the board kept ----
 async function arriving(ui) {
   for (const hash of ['#/search/red', '#/search/?tags=arrow', '#/search/?colour=2f7fe0', '#/search/red?tags=arrow']) {
@@ -91,5 +98,5 @@ async function arriving(ui) {
   }
 }
 
-const t = Date.now(); await Promise.all(which.split(',').flatMap((ui) => [computer, phone, arriving].map((f) => f(ui).catch((e) => check(ui, f.name, false, e.message.slice(0, 400))))));
+const t = Date.now(); await Promise.all(which.split(',').flatMap((ui) => [computer, phone, arriving].map((f) => f(ui).catch((e) => check(ui, f.name, false, e.message.slice(0, 400))))).concat(which.includes('1') ? ideas().catch((e) => check('1', 'ideas', false, e.message.slice(0, 400))) : []));
 await browser.close(); console.log(`${bad ? `${bad} BAD` : 'ALL OK'}, ${n} checks, ${(Date.now() - t) / 1000} s`); process.exit(bad ? 1 : 0);

@@ -33,7 +33,8 @@ export class App {
   async start() {
     if (board.remembered()) this.show(this.steps.y); else this.loading();
     if (this.s.view === 'inbox' && !token()) this.signIn().then((yes) => { if (yes) return this.inboxNow(); this.home(); if (!board.all().length) this.loading(); });
-    await this.refresh(true); board.suggest((words) => { this.words = words; if (this.asking) this.offer(); });
+    const words = () => board.suggest((all) => { this.words = all; if (this.asking) this.offer(); }); // small, and only for the box: after the wall, unless they are in sight
+    if (this.inSight) words(); await this.refresh(true); if (!this.inSight) words();
   }
   async refresh(first) {
     this.at = Date.now(); this.inboxNow();
