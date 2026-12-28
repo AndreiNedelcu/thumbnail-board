@@ -35,7 +35,7 @@ after(() => { server.close(); rmSync(folder, { recursive: true, force: true }); 
 
 const base = `http://127.0.0.1:${server.address().port}`;
 const run = (...args) => new Promise((resolve) => execFile(python, ['tools/v2-images.py', ...args, '--images', join(folder, 'images'), '--out', join(folder, 'light')], {
-  env: { ...process.env, TB_V2_API: base + '/functions/v1/board-v2', TB_AUTH_TOKEN: 'test-only-token', SUPABASE_URL: base, SUPABASE_SERVICE_ROLE_KEY: 'service' },
+  env: { ...process.env, TB_V2_API: '', TB_AUTH_TOKEN: 'test-only-token', SUPABASE_URL: base, SUPABASE_SERVICE_ROLE_KEY: 'service' },
 }, (error, out, err) => resolve({ code: error?.code || 0, out: out + err })));
 
 test('the images tool', { skip: !ready && 'needs Pillow and cwebp' }, async (t) => {

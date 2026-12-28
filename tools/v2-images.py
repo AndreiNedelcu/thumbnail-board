@@ -6,19 +6,22 @@
   v2-images.py cache  [--dry-run]                lets browsers keep for a year the originals that say `no-cache`
 
 `upload` asks the API which pictures have no copies, so it can be stopped and run again, and it is also what the Mac
-runs every few minutes for new pictures. It needs TB_V2_API and TB_AUTH_TOKEN. Pillow and cwebp are required.
+runs every few minutes for new pictures. It needs SUPABASE_URL (or TB_V2_API) and the owner's token, in TB_AUTH_TOKEN or
+.local/access-token.txt. Pillow and cwebp are required.
 
 `cache` is a one-off, with SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY: the pictures of 22 September 2026 were uploaded
 without a cache header. Storage copies each one onto itself with the right header, so nothing is uploaded again. It
 checks the first one before going on, and can be stopped and run again.
 """
-import argparse, base64, hashlib, io, json, os, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
+import argparse, base64, hashlib, io, json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image
 
 QUALITY = {640: 84, 320: 86}
+CWEBP = shutil.which("cwebp") or "/opt/homebrew/bin/cwebp"  # launchd does not know the way
+ROOT = Path(__file__).resolve().parent.parent
 BUCKET = "/storage/v1/object/public/thumbnails/"
 YEAR = "public, max-age=31536000, immutable"
 
@@ -35,7 +38,7 @@ def make(source, folder, name):
             with tempfile.TemporaryDirectory() as tmp:
                 png, webp = Path(tmp) / "a.png", target.parent / f".{name}.tmp"
                 small.save(png, compress_level=1)
-                subprocess.run(["cwebp", "-quiet", "-q", str(quality), "-m", "6", "-sharp_yuv", str(png), "-o", str(webp)], check=True)
+                subprocess.run([CWEBP, "-quiet", "-q", str(quality), "-m", "6", "-sharp_yuv", str(png), "-o", str(webp)], check=True)
                 webp.rename(target)
         made[width] = target
     return made
@@ -123,9 +126,11 @@ def call(method, url, headers, body=None):
 
 
 def cmd_upload(a):
-    if not a.api or not os.environ.get("TB_AUTH_TOKEN"):
-        sys.exit("Set TB_V2_API and TB_AUTH_TOKEN.")
-    owner = {"X-Auth-Token": os.environ["TB_AUTH_TOKEN"]}
+    saved = ROOT / ".local/access-token.txt"
+    token = os.environ.get("TB_AUTH_TOKEN") or (saved.read_text().strip() if saved.exists() else "")
+    if not a.api or not token:
+        sys.exit("Set SUPABASE_URL and TB_AUTH_TOKEN.")
+    owner = {"X-Auth-Token": token}
     missing = call("GET", a.api + "/light", owner)["hashes"]
     ready = [h for h in missing if all((a.out / f"w{w}" / f"{h}.webp").exists() for w in QUALITY)]
     print(f"{len(missing)} pictures without copies; {len(ready)} already made here, {weight(a.out / f'w{w}' / f'{h}.webp' for w in QUALITY for h in ready)}")
@@ -181,12 +186,11 @@ def cmd_cache(a):
 
 
 if __name__ == "__main__":
-    root = Path(__file__).resolve().parent.parent
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("command", choices=["make", "check", "upload", "cache"])
-    p.add_argument("--images", type=Path, default=root / ".local/asset-backup/images")
-    p.add_argument("--out", type=Path, default=root / ".local/light")
-    p.add_argument("--api", default=os.environ.get("TB_V2_API", "").rstrip("/"))
+    p.add_argument("--images", type=Path, default=ROOT / ".local/asset-backup/images")
+    p.add_argument("--out", type=Path, default=ROOT / ".local/light")
+    p.add_argument("--api", default=os.environ.get("TB_V2_API", "").rstrip("/") or (os.environ.get("SUPABASE_URL", "").rstrip("/") + "/functions/v1/board-v2" if os.environ.get("SUPABASE_URL") else ""))
     p.add_argument("--workers", type=int, default=6)
     p.add_argument("--sample", type=int, default=300)
     p.add_argument("--sheet", type=Path)
