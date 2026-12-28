@@ -49,12 +49,13 @@ export class Grid {
   soon() { this.frame ||= requestAnimationFrame(() => { this.frame = 0; this.flow(); }); }
   /** Asks for the pictures: those he sees, and once they are here, a few at a time, the nearest of the rest. Going fast, none. */
   flow() {
-    if (this.fast) return; const next = []; let seen = 0, out = 0;
+    if (this.fast) return; const next = [], heavy = []; let seen = 0, out = 0, light = 0;
     for (const img of this.el.querySelectorAll('.t[data-id]>img')) {
       const late = img.dataset.src; if (!late && img.complete) continue;
       const r = img.getBoundingClientRect(), off = r.top > innerHeight ? r.top - innerHeight : r.bottom < 0 ? -2 * r.bottom : 0;
-      if (off) { if (late) next.push([off, img]); else out++; } else { seen++; if (late) begin(img, true); }
+      if (off) { if (late) next.push([off, img]); else out++; } else { seen++; if (late?.endsWith('.jpg')) heavy.push(img); else { light++; if (late) begin(img, true); } }
     }
+    if (!light) for (const img of heavy) begin(img, true); // kept a moment ago, still without its light copy: it does not hold up the others
     if (!seen) for (const [, img] of next.sort((a, b) => a[0] - b[0]).slice(0, Math.max(0, MOST - out))) begin(img);
   }
   /** He has stopped: what is on its way but not on the screen makes way for what is. */

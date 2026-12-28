@@ -4,7 +4,7 @@ import * as board from './board.js';
 import * as inbox from './inbox.js';
 import { hold, owner, token, setToken } from './api.js';
 import { Steps, START } from './steps.js';
-import { h, ico, btn, colour, COLOURS, tagName, slug, facts } from './parts.js';
+import { h, ico, btn, colour, COLOURS, tagName, slug, facts, sideways } from './parts.js';
 import { picture, large, png, sharpen, rest, carry } from './pictures.js';
 
 const UNDO = 5000, SCREENFUL = 60;
@@ -32,6 +32,7 @@ export class App {
   // ---------- the start: what the last visit left, and what is new behind ----------
   async start() {
     if (board.remembered()) this.show(this.steps.y); else this.loading();
+    if (this.s.view === 'inbox' && !token()) this.signIn().then((yes) => { if (yes) return this.inboxNow(); this.home(); if (!board.all().length) this.loading(); });
     await this.refresh(true); board.suggest((words) => { this.words = words; if (this.asking) this.offer(); });
   }
   async refresh(first) {
@@ -49,17 +50,17 @@ export class App {
   /** A step more; `same` stays on the one he is on. */
   go(next, same) {
     const was = this.s.view; this.steps.go(next, same); if (was === 'inbox' && this.s.view !== 'inbox') inbox.leave();
-    this.draw(); if (!same) scrollTo(0, 0); document.title = this.title;
+    this.draw(); if (!same) scrollTo(0, this.aim = 0); document.title = this.title;
   }
   /** A step he comes back to, where he left it. */
   show(y) {
     const had = this.focused, from = this.shown, on = this.s.trail.filter((id) => board.get1(id)); if (this.view === 'inbox' && this.s.view !== 'inbox') inbox.leave();
     if (board.whole && (on.length < this.s.trail.length || (this.s.one && !board.get1(this.s.one)))) this.steps.go({ trail: on, one: null }, true); // it is not on the board any more
-    this.$('.solo')?.remove(); this.draw(y); document.title = this.title; if (from === this.shown) this.focus(had);
+    this.$('.solo')?.remove(); this.draw(y); this.aim = scrollY; document.title = this.title; if (from === this.shown) this.focus(had);
     if (this.keys && from && from !== this.shown && !this.s.one && document.activeElement === document.body) this.$(`.t[data-id="${from}"] .open`)?.focus({ preventScroll: true });
   }
   back() { if (!this.steps.first) history.back(); else if (this.s.one) this.go({ one: null, trail: this.top ? this.s.trail : [this.s.one] }, true); else this.home(); }
-  home() { if (this.dirty || this.s.seed) this.go({ ...START }); else { scrollTo(0, 0); this.draw(); } }
+  home() { if (this.dirty || this.s.seed) this.go({ ...START }); else { scrollTo(0, this.aim = 0); this.draw(); } }
   find(q) { board.remember(q); this.go({ ...START, q }); }
   open(id) { this.go({ ...START, trail: [...this.s.trail.filter((t) => t !== id && board.get1(t)), id].slice(-12) }); }
   shuffle() { this.go({ ...START, seed: 1 + Math.floor(Math.random() * 1e9) }); }
@@ -81,7 +82,7 @@ export class App {
     if (!id) return h('div.t');
     const x = this.get(id), t = board.test(id)?.letter, bin = !board.get1(id), key = `${x.h}${t || ''}${bin}`; let e = this.pool.get(id);
     if (!e || e.key !== key) {
-      e = h('div.t', { 'data-id': id, draggable: !this.phone && 'true', style: `background:#${x.k || '1a1a1c'}` }, picture(x, this.phone ? 320 : this.cell * devicePixelRatio, { later: true }), h('button.open', { 'aria-label': x.t || x.c }), t && h('span.ab', {}, t), bin ? btn('undo', 'Restore', () => this.restore(id), '.keep.on') : this.keeper(id)); e.key = key;
+      e = h('div.t', { 'data-id': id, draggable: !this.phone && 'true', style: `background:#${x.k || '1a1a1c'}` }, picture(x, this.phone ? 320 : this.cell * devicePixelRatio, { later: true }), h('button.open', { 'aria-label': x.t || x.c }), t && h('span.ab', {}, t), bin ? btn('undo', 'Restore', () => this.restore(id), '.keep.back') : this.keeper(id)); e.key = key;
     } else { this.pool.delete(id); if (!bin) this.keep(e.querySelector('.keep')); }
     this.pool.set(id, e); if (this.pool.size > 700) { const old = this.pool.entries().next().value; if (!old[1].isConnected) this.pool.delete(old[0]); }
     return e;
@@ -160,7 +161,7 @@ export class App {
   recents(n) { const all = board.recent().slice(0, n); return all.length > 0 && h('div.rcs', {}, all.map((q) => h('button.rc', { onclick: () => this.find(q) }, /^#[0-9a-f]{6}$/i.test(q) ? h('i', { style: `background:${q}` }) : ico('clock'), q))); }
   ideas(n) { return (this.words || []).slice(0, n).map((x) => h('button', { onclick: () => this.find(x.w) }, picture({ ...x, t: '' }, 320, { high: true }), h('span', {}, x.w))); }
   typing(q) {
-    clearTimeout(this.later); this.later = setTimeout(() => { if (q.trim() === this.s.q.trim()) return; const same = this.typed; this.typed = true; this.go({ q, one: null, seed: 0, view: 'board' }, same); if (same) scrollTo(0, 0); }, 140);
+    clearTimeout(this.later); this.later = setTimeout(() => { if (q.trim() === this.s.q.trim()) return; const same = this.typed; this.typed = true; this.go({ q, one: null, seed: 0, view: 'board' }, same); if (same) scrollTo(0, this.aim = 0); }, 140);
   }
   /** He finished typing: the step stays if there is something to come back to. */
   settle(q, cancel) {
@@ -208,6 +209,7 @@ export class App {
     card.animate([{}, { transform: `translateX(${way * 40}%) rotate(${way * 3}deg)`, opacity: 0 }], { duration: 140, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }).finished.then(done, done);
   }
   drag(card, id) {
+    sideways(card);
     let x0 = null, t0 = 0; const move = (d) => { card.style.transform = d ? `translateX(${d}px) rotate(${d / 40}deg)` : ''; card.style.setProperty('--yes', Math.max(0, Math.min(1, d / 90))); card.style.setProperty('--no', Math.max(0, Math.min(1, -d / 90))); };
     card.addEventListener('pointerdown', (e) => { x0 = e.clientX; t0 = e.timeStamp; card.setPointerCapture(e.pointerId); });
     card.addEventListener('pointermove', (e) => { if (x0 !== null) move(e.clientX - x0); });
@@ -227,11 +229,18 @@ export class App {
   empty(text, label, fn) { return h('div.none', {}, text, h('button.b', { onclick: fn }, label)); }
   signIn() {
     this.signing ||= new Promise((done) => {
-      const input = h('input', { type: 'password', 'aria-label': 'Access token', autocomplete: 'off', spellcheck: 'false', 'data-1p-ignore': true, 'data-lpignore': 'true' }), box = h('dialog.token', { 'aria-label': 'Access token', onclose: () => { const v = input.value.trim(); box.remove(); this.signing = null; if (box.returnValue === 'ok' && v) setToken(v); done(box.returnValue === 'ok' && !!v); } },
+      const input = h('input', { type: 'password', 'aria-label': 'Access token', autocomplete: 'off', spellcheck: 'false', 'data-1p-ignore': true, 'data-lpignore': 'true' }), box = h('dialog.token', { 'aria-label': 'Access token', onclose: () => { const v = input.value.trim(); box.remove(); this.signing = null; if (box.returnValue === 'ok' && v) setToken(v); done(box.returnValue === 'ok' && !!v); this.stay(); } },
         h('form', { method: 'dialog' }, h('h2', {}, 'Access token'), input, h('div.row', {}, h('button.b', { type: 'button', onclick: () => box.close('') }, 'Cancel'), h('button.b.go', { type: 'submit', value: 'ok' }, 'Continue'))));
-      this.root.append(box); box.showModal(); input.focus();
+      this.root.append(box); this.aim = scrollY; box.showModal(); input.focus();
     });
     return this.signing;
+  }
+
+  /** When its keyboard goes, Safari puts the page back where it was before it came: this leaves it where it belongs, unless he moves it. */
+  stay() {
+    if (!this.phone) return; const until = performance.now() + 900, turn = this.staying = {}, free = () => { if (this.staying === turn) this.staying = this.steps.at = null; };
+    addEventListener('touchmove', free, { once: true, passive: true });
+    const look = () => { if (this.staying !== turn) return; if (performance.now() > until) return free(); if (Math.abs(scrollY - this.aim) > 1) { scrollTo(0, this.aim); this.moved(); } requestAnimationFrame(look); }; look();
   }
 
   // ---------- the keyboard ----------

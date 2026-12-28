@@ -24,18 +24,19 @@ export function parse(hash) {
 /** draw(state, y): paints a step he goes back to. `y` is where the page was. */
 export class Steps {
   constructor(draw) {
-    history.scrollRestoration = 'manual';
+    history.scrollRestoration = 'manual'; this.at = null;
     const kept = history.state?.step; this.n = history.state?.n || 0; this.s = kept ? { ...START, ...kept } : parse(location.hash); this.y = history.state?.y || 0;
-    addEventListener('popstate', (e) => { clearTimeout(this.timer); this.s = e.state?.step ? { ...START, ...e.state.step } : parse(location.hash); this.n = e.state?.n || 0; draw(this.s, e.state?.y || 0); });
+    addEventListener('popstate', (e) => { clearTimeout(this.timer); this.at = null; this.s = e.state?.step ? { ...START, ...e.state.step } : parse(location.hash); this.n = e.state?.n || 0; draw(this.s, e.state?.y || 0); });
     addEventListener('scroll', () => { clearTimeout(this.timer); this.timer = setTimeout(() => this.mark(), 400); }, { passive: true });
     addEventListener('pagehide', () => this.mark());
     this.mark();
   }
   get url() { return location.pathname + location.search + address(this.s); }
-  mark() { try { history.replaceState({ step: this.s, n: this.n, y: Math.round(scrollY) }, '', this.url); } catch { /* Safari counts them */ } }
+  /** `at`: where he is while the keyboard of the phone has the page somewhere else. */
+  mark() { try { history.replaceState({ step: this.s, n: this.n, y: Math.round(this.at ?? scrollY) }, '', this.url); } catch { /* Safari counts them */ } }
   /** A step more. `same` changes the one he is on: a search is one step, not one for each letter. */
   go(next, same) {
-    if (!same) { clearTimeout(this.timer); this.mark(); this.n++; }
+    if (!same) { clearTimeout(this.timer); this.mark(); this.n++; if (this.at != null) this.at = 0; }
     this.s = { ...this.s, ...next };
     if (same) this.mark(); else try { history.pushState({ step: this.s, n: this.n, y: 0 }, '', this.url); } catch { /* the page moves all the same */ }
   }

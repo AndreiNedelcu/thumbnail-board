@@ -5,7 +5,7 @@ import { Grid } from './grid.js';
 import * as board from './board.js';
 import * as inbox from './inbox.js';
 import { START } from './steps.js';
-import { h, ico, btn } from './parts.js';
+import { h, ico, btn, sideways } from './parts.js';
 import { picture, large, light } from './pictures.js';
 
 const GAP = 4, BAR = 92;
@@ -24,6 +24,7 @@ export class Wall extends App {
     this.sort = h('div.row.sorting'); this.bar = h('div.bar.glass', {}, this.more, this.row, this.sort); this.root.replaceChildren(this.wall, this.bar);
     addEventListener('pointerdown', (e) => { if (this.asking && !this.bar.contains(e.target)) this.close(); });
     const view = window.visualViewport, lift = () => { const up = this.asking && view.scale < 1.05 ? Math.max(0, innerHeight - view.height - view.offsetTop) : 0; this.bar.style.setProperty('--lift', `${up}px`); this.bar.style.setProperty('--high', `${view.height}px`); };
+    const first = () => this.bar.classList.toggle('first', scrollY < 8); first(); addEventListener('scroll', first, { passive: true });
     view?.addEventListener('resize', lift); view?.addEventListener('scroll', lift); this.lift = view ? lift : () => {}; // over the keyboard of the phone
   }
 
@@ -69,7 +70,7 @@ export class Wall extends App {
     this.know(id, (known) => box.replaceChildren(...[this.head(id), h('p', {}, known?.record?.read?.en), this.variants(id, (v) => this.open(v)), this.palette(id, known), this.acts(id)].filter(Boolean))); return box;
   }
   one(id) {
-    let x0 = null; const same = this.top === id, view = h('div.view', { 'data-pic': id, onclick: () => { if (!this.phone) this.solo(id); }, onpointerdown: (e) => { x0 = e.pointerType === 'mouse' ? null : e.clientX; }, onpointerup: (e) => { const d = x0 === null ? 0 : e.clientX - x0; x0 = null; if (Math.abs(d) > 48) this.slide(d < 0 ? 1 : -1); } }, large(this.get(id)));
+    let x0 = null; const same = this.top === id, view = sideways(h('div.view', { 'data-pic': id, onclick: () => { if (!this.phone) this.solo(id); }, onpointerdown: (e) => { x0 = e.pointerType === 'mouse' ? null : e.clientX; }, onpointerup: (e) => { const d = x0 === null ? 0 : e.clientX - x0; x0 = null; if (Math.abs(d) > 48) this.slide(d < 0 ? 1 : -1); } }, large(this.get(id))));
     this.root.insertBefore(h('div.one', { role: 'dialog', 'aria-label': this.get(id).t }, view, h('aside.scroll', {}, this.record(id, (v) => this.go({ one: v }, true), !same && h('button.b', { onclick: () => this.open(id) }, 'Similar')))), this.bar);
   }
   slide(way) {
@@ -92,12 +93,12 @@ export class Wall extends App {
     this.sort.dataset.on = this.page.length && !this.phone ? 1 : ''; this.sort.replaceChildren(btn('left', 'Back', () => this.back()), h('h1.title', {}, 'Inbox', h('span', {}, left || '')), ...(this.page.length ? (this.phone ? this.two() : [h('button.b.go', { onclick: () => this.commit() }, this.verdict)]) : []));
   }
   ask() {
-    if (this.asking) return; if (this.s.view === 'inbox') this.home(); this.asking = true;
+    if (this.asking) return; if (this.s.view === 'inbox') this.home(); this.asking = true; this.staying = null; this.aim = scrollY; if (this.phone) this.steps.at = scrollY;
     this.offer(); this.more.hidden = !!this.input.value; this.bar.classList.add('open'); if (document.activeElement !== this.input) this.input.focus({ preventScroll: true }); this.input.select(); this.lift();
   }
   offer() { this.more.replaceChildren(...[this.recents(this.phone ? 2 : 3), h('div.sws', {}, this.swatches()), h('div.ideas', {}, this.ideas(this.phone ? 6 : 8))].filter(Boolean)); }
-  close(cancel) { if (!this.asking) return; this.asking = false; this.bar.classList.remove('open'); this.more.hidden = true; const q = this.input.value; this.input.blur(); this.lift(); this.settle(q, cancel); this.paintBar(); }
-  find(q) { if (this.asking) { this.asking = false; this.typed = false; clearTimeout(this.later); this.bar.classList.remove('open'); this.more.hidden = true; this.input.blur(); this.lift(); } super.find(q); }
+  close(cancel) { if (!this.asking) return; this.asking = false; this.bar.classList.remove('open'); this.more.hidden = true; const q = this.input.value; this.input.blur(); this.lift(); this.settle(q, cancel); this.paintBar(); this.stay(); }
+  find(q) { if (this.asking) { this.asking = false; this.typed = false; clearTimeout(this.later); this.bar.classList.remove('open'); this.more.hidden = true; this.input.blur(); this.lift(); } super.find(q); this.stay(); }
   typedKey(e) {
     if (e.target !== this.input) return false;
     if (e.key === 'Escape') { this.close(true); return true; }

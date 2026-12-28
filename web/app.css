@@ -30,7 +30,7 @@ h1,h2,p,dl,dd,dt{margin:0;font:inherit}img{display:block;overflow:hidden;color:t
 .t>img{width:100%;height:100%;object-fit:cover;transition:opacity var(--quick)}img.wait{opacity:0}
 .t .open{position:absolute;inset:0;border-radius:inherit;z-index:1}.t .open:focus-visible{outline-offset:-4px;box-shadow:inset 0 0 0 2px var(--accent),inset 0 0 0 4px var(--bg)}
 .t .open::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
-.t .keep{position:absolute;z-index:2;top:8px;right:8px;border-radius:8px;background:var(--play);color:var(--text);opacity:0}.t .keep:hover{background:var(--bg)}.t .keep:focus-visible,.t .keep.on{opacity:1}
+.t .keep{position:absolute;z-index:2;top:8px;right:8px;border-radius:8px;background:var(--play);color:var(--text);opacity:0}.t .keep:hover{background:var(--bg)}.t .keep:focus-visible,.t .keep.on,.t .keep.back{opacity:1}
 @media(hover:hover){.t:hover>.open::after{box-shadow:inset 0 0 0 2px rgba(255,255,255,.9)}.t:hover .keep{opacity:1}}
 .t .ab,.n{position:absolute;z-index:2;left:8px;height:20px;padding:0 6px;border-radius:6px;background:var(--play);color:var(--text);font-size:12px;font-weight:600;line-height:20px;text-align:center;font-variant-numeric:tabular-nums;pointer-events:none}.t .ab{top:8px;min-width:20px}.n{bottom:8px}
 
@@ -67,7 +67,7 @@ h1,h2,p,dl,dd,dt{margin:0;font:inherit}img{display:block;overflow:hidden;color:t
 @keyframes up{from{opacity:0;transform:translate(-50%,8px)}}@keyframes in{from{opacity:0}}
 
 @media(max-width:760px){
-body{font-size:16px;line-height:22px}.ib{width:44px;height:44px;border-radius:12px}.ib .i{width:20px;height:20px}.b{height:44px;padding:0 16px;border-radius:12px}.t .keep:not([aria-label=Restore]){display:none}
+body{font-size:16px;line-height:22px}.ib{width:44px;height:44px;border-radius:12px}.ib .i{width:20px;height:20px}.b{height:44px;padding:0 16px;border-radius:12px}.t .keep:not(.back){display:none}.toast{height:52px}.toast:has(.b){padding-right:4px}.toast .b{border-radius:8px}
 .tag,.tag>button:first-child,.tag .del,.tag.add input{height:36px}.tag .del{width:32px}.tag.add input{font-size:16px;width:92px}.pal{height:44px}.sw{width:44px;height:44px}.rec h2{font-size:20px;line-height:26px}
 .facts{grid-template-columns:104px 1fr;gap:12px}.rcs{gap:8px}.rc{height:44px;padding:0 16px 0 12px;gap:8px}.by{font-size:15px}.count{height:20px;line-height:20px;min-width:20px}
 }

@@ -29,6 +29,7 @@
 .way button{width:57px;height:32px;border-radius:6px}.way button:not(:last-child){display:none}.bar.busy .side,.bar.open .side{display:none}.bar .find input{font-size:16px}
 .more{padding:12px 8px 16px}.sws{display:grid;grid-template-columns:repeat(5,1fr);gap:12px 8px;justify-items:center}.ideas{grid-template-columns:1fr 1fr}
 .sorting .title{display:flex;padding:0;flex:none;margin-right:auto;font-size:0}.sorting .title span{font-size:16px;line-height:24px;margin:0;color:var(--text)}.sorting .b.go{min-width:0}
+.bar.first:not(.open){bottom:calc(max(16px,env(safe-area-inset-bottom)) + 100dvh - 100svh)}.bar.first~.toast{bottom:calc(88px + env(safe-area-inset-bottom) + 100dvh - 100svh)} /* at the top of a page Safari has its own bar out, and does not always say so */
 .sheet{display:block;place-content:normal;padding:4px 4px calc(104px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}.what{padding:16px 12px 24px}.next{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
 .one{display:block;overflow-y:auto;overscroll-behavior:contain}.one,.one~.bar{left:0}.one~.bar{left:50%;width:calc(100% - 24px)}.one~.toast{left:50%}.view{padding:4px;cursor:auto;touch-action:pan-y}.one aside{overflow:visible;padding:16px 16px calc(112px + env(safe-area-inset-bottom));background:none;border:0}
 }

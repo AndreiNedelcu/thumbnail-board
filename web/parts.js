@@ -22,6 +22,13 @@ export function h(name, props = {}, ...kids) {
 export const ico = (name) => h('span.ico', { html: icon(name) });
 export const btn = (name, label, onclick, cls = '') => h(`button.ib${cls}`, { 'aria-label': label, title: label, html: icon(name), onclick });
 
+/** A finger that goes sideways on it is ours: Safari scrolls with it, whatever touch-action says, unless it is told at the first move. */
+export function sideways(el) {
+  let x, y, ours; el.addEventListener('touchstart', (e) => { ({ clientX: x, clientY: y } = e.touches[0]); ours = null; }, { passive: true });
+  el.addEventListener('touchmove', (e) => { const t = e.touches[0]; ours ??= e.touches.length === 1 && Math.abs(t.clientX - x) > Math.abs(t.clientY - y); if (ours && e.cancelable) e.preventDefault(); }, { passive: false });
+  return el;
+}
+
 // ---- Colours: the ten of the search box, and the name of any other ----
 export const COLOURS = [['red', 'e5383b'], ['orange', 'f3722c'], ['yellow', 'f9c80e'], ['green', '43aa5b'], ['blue', '2f7fe0'], ['purple', '8a4fd8'], ['pink', 'ee6fa8'], ['brown', '8a5a3b'], ['white', 'f2f2f3'], ['black', '17171a']];
 export function colour(hex) {
