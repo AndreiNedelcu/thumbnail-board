@@ -1,6 +1,10 @@
 -- Capture: saving the chosen pictures of a video, acting on its variants, and the light copies.
 -- tb_videos is only written through its own functions.
 
+-- YouTube gives Chrome some thumbnails as AVIF, and we keep the bytes he saw.
+update storage.buckets set allowed_mime_types = allowed_mime_types || '{image/avif}'
+  where id = 'thumbnails' and not 'image/avif' = any(allowed_mime_types);
+
 -- Puts the pictures he chose for one video on the board, all or nothing.
 -- pictures: [{ hash, width, height, url, main }]. A picture already on the board is told in `existed` and never added
 -- twice. The first new one is the video's own if it has none yet; the rest are variants, each a separate reference.

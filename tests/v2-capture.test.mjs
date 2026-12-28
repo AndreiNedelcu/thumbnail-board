@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { openLocalStore } from '../tools/local-store.mjs';
 import { serve } from '../supabase/functions/board-v2/router.mjs';
-import { routes, dimensions } from '../supabase/functions/board-v2/capture.mjs';
+import { routes, inspect } from '../supabase/functions/board-v2/capture.mjs';
 
 const TOKEN = 'test-only-token';
 const hashOf = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -13,6 +13,8 @@ const webp = (seed, width, height) => {
   const b = Buffer.alloc(30 + seed.length); b.write('RIFF', 0); b.writeUInt32LE(b.length - 8, 4); b.write('WEBPVP8X', 8); b.writeUInt32LE(10, 16);
   b.writeUIntLE(width - 1, 24, 3); b.writeUIntLE(height - 1, 27, 3); b.write(seed, 30); return b;
 };
+const box = (name, ...parts) => { const b = Buffer.concat(parts); const head = Buffer.alloc(8); head.writeUInt32BE(b.length + 8, 0); head.write(name, 4); return Buffer.concat([head, b]); };
+const avif = (seed, width, height) => { const size = Buffer.alloc(12); size.writeUInt32BE(width, 4); size.writeUInt32BE(height, 8); return Buffer.concat([box('ftyp', Buffer.from('avif\0\0\0\0avifmif1')), box('meta', Buffer.alloc(4), box('iprp', box('ispe', size))), box('mdat', Buffer.from(seed))]); };
 const image = (bytes, main) => ({ data: bytes.toString('base64'), main });
 
 let store, call, uploads = [], storageStatus = 200;
@@ -26,7 +28,7 @@ before(async () => {
   };
   store.uploadImage = async (bytes, hash) => { uploads.push(hash); return `https://x.test/${hash}.jpg`; };
   store.url = 'https://x.test'; store.key = 'service';
-  const fetcher = async (url, options) => { uploads.push(new URL(url).pathname.replace('/storage/v1/object/thumbnails/', '') + ' ' + options.headers['Cache-Control']); return new Response('{}', { status: storageStatus }); };
+  const fetcher = async (url, options) => { uploads.push(new URL(url).pathname.replace('/storage/v1/object/thumbnails/', '') + ' ' + options.headers['Content-Type'] + ' ' + options.headers['Cache-Control']); return new Response('{}', { status: storageStatus }); };
   const run = serve({ store, authToken: TOKEN, routes, fetcher });
   call = async (method, path, body, token = TOKEN) => {
     const response = await run(new Request('https://x.test/functions/v1/board-v2' + path, { method, headers: { 'X-Auth-Token': token }, body: body && JSON.stringify(body) }));
@@ -105,16 +107,20 @@ test('only whole pictures of a sane size get in, and only from him', async () =>
   assert.equal(await store.get('capture0009'), null);
 });
 
-test('a WebP is kept as it came, under the same kind of name', async () => {
-  const picture = webp('variant', 720, 404); uploads = [];
-  assert.deepEqual(dimensions(picture), { width: 720, height: 404 });
-  assert.deepEqual((await call('POST', '/capture', { video: 'capture0007', images: [image(picture)] })).added, ['capture0007']);
-  assert.deepEqual(uploads, [`${hashOf(picture)}.jpg public, max-age=31536000, immutable`]);
-  assert.equal((await store.get('capture0007')).data.thumbnailUrl, `https://x.test/storage/v1/object/public/thumbnails/${hashOf(picture)}.jpg`);
+test('WebP and AVIF are kept as they came, under the same kind of name and with their real type', async () => {
+  for (const [i, picture, type] of [[7, webp('variant', 720, 404), 'image/webp'], [8, avif('variant', 720, 404), 'image/avif']]) {
+    uploads = [];
+    assert.deepEqual(inspect(picture), { type, width: 720, height: 404 });
+    assert.equal(inspect(picture.subarray(0, -1)), null, 'cut short');
+    assert.deepEqual((await call('POST', '/capture', { video: `capture000${i}`, images: [image(picture)] })).added, [`capture000${i}`]);
+    assert.deepEqual(uploads, [`${hashOf(picture)}.jpg ${type} public, max-age=31536000, immutable`]);
+    assert.equal((await store.get(`capture000${i}`)).data.thumbnailUrl, `https://x.test/storage/v1/object/public/thumbnails/${hashOf(picture)}.jpg`);
+  }
+  assert.ok((await store.db.query("select 'image/avif' = any(allowed_mime_types) as ok from storage.buckets where id='thumbnails'")).rows[0].ok);
 });
 
 test('the extension can ask what is already there', async () => {
-  assert.deepEqual((await call('GET', '/captured')).videos.sort(), ['capture0002', 'capture0004', 'capture0005', 'capture0006', 'capture0007']);
+  assert.deepEqual((await call('GET', '/captured')).videos.sort(), ['capture0002', 'capture0004', 'capture0005', 'capture0006', 'capture0007', 'capture0008']);
   assert.deepEqual((await call('GET', '/captured?video=capture0002')).pictures.map((p) => p.id.slice(0, 11)), Array(3).fill('capture0002'));
   assert.deepEqual((await call('GET', '/captured?video=capture0009')).pictures, []);
 });
@@ -132,7 +138,7 @@ test('light copies: the ones missing are listed, checked, stored for a year and 
   assert.ok((await call('GET', '/light')).hashes.includes(hash), 'a failed upload is still pending');
   uploads = []; storageStatus = 200;
   assert.deepEqual(await call('POST', '/light', { hash, ...copies }), { status: 200, ok: true });
-  assert.deepEqual(uploads.sort(), [320, 640].map((w) => `w${w}/${hash}.webp public, max-age=31536000, immutable`));
+  assert.deepEqual(uploads.sort(), [320, 640].map((w) => `w${w}/${hash}.webp image/webp public, max-age=31536000, immutable`));
   assert.ok(!(await call('GET', '/light')).hashes.includes(hash));
   assert.equal((await store.db.query('select light from tb2_board where hash=$1', [hash])).rows[0].light, true);
 });

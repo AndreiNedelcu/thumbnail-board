@@ -24,25 +24,42 @@ function webpDimensions(b) {
   return null;
 }
 
-/** Width and height read from the bytes themselves, or null when they are not a whole JPEG or WebP. */
-export function dimensions(bytes) {
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return webpDimensions(bytes);
+function avifDimensions(b) {
+  const text = (from) => String.fromCharCode(...b.subarray(from, from + 4)), view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b.length < 32 || text(4) !== 'ftyp' || !['avif', 'avis', 'mif1'].includes(text(8))) return null;
+  let at = 0, best = null;
+  while (at + 8 <= b.length) { // the boxes have to end exactly where the file does
+    const size = view.getUint32(at);
+    if (size < 8) return null;
+    if (text(at + 4) === 'meta') for (let i = at + 8; i + 16 <= Math.min(at + size, b.length); i++) if (text(i) === 'ispe') {
+      const found = { width: view.getUint32(i + 8), height: view.getUint32(i + 12) };
+      if (!best || found.width > best.width) best = found;
+    }
+    at += size;
+  }
+  return at === b.length ? best : null;
+}
+
+/** Kind, width and height read from the bytes themselves, or null when they are not a whole JPEG, WebP or AVIF. */
+export function inspect(bytes) {
+  const as = (type, size) => size && { type, ...size };
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return as('image/webp', webpDimensions(bytes)) || as('image/avif', avifDimensions(bytes));
   const end = bytes.lastIndexOf(0xd9); // a download cut short has no end mark
-  return end > bytes.length - 64 && bytes[end - 1] === 0xff ? jpegDimensions(bytes) : null;
+  return end > bytes.length - 64 && bytes[end - 1] === 0xff ? as('image/jpeg', jpegDimensions(bytes)) : null;
 }
 
 async function pictureFrom({ data, main }) {
-  const bytes = bytesFrom(data), size = dimensions(bytes);
-  if (!size) throw new Problem(400, 'Send whole JPEG or WebP pictures');
+  const bytes = bytesFrom(data), size = inspect(bytes);
+  if (!size) throw new Problem(400, 'Send whole JPEG, WebP or AVIF pictures');
   if (size.width < 160 || size.height < 90 || size.width > 4096 || size.height > 4096) throw new Problem(400, 'The picture is too small or too big');
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return { bytes, ...size, webp: bytes[0] !== 0xff, main: main === true, hash: Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('') };
+  return { bytes, ...size, main: main === true, hash: Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('') };
 }
 
-async function put(store, fetcher, path, bytes) {
+async function put(store, fetcher, path, type, bytes) {
   const response = await fetcher(`${store.url}/storage/v1/object/thumbnails/${path}`, {
     method: 'POST', body: bytes, signal: AbortSignal.timeout(30000),
-    headers: { apikey: store.key, Authorization: `Bearer ${store.key}`, 'Content-Type': 'image/webp', 'x-upsert': 'true', 'Cache-Control': 'public, max-age=31536000, immutable' },
+    headers: { apikey: store.key, Authorization: `Bearer ${store.key}`, 'Content-Type': type, 'x-upsert': 'true', 'Cache-Control': 'public, max-age=31536000, immutable' },
   });
   if (!response.ok) throw new Error(`Storage refused ${path} (${response.status})`);
   return `${store.url}/storage/v1/object/public/thumbnails/${path}`;
@@ -55,9 +72,9 @@ async function capture({ body, store, fetcher }) {
   const pictures = sent.sort((a, b) => b.main - a.main).filter((p, i) => sent.findIndex((q) => q.hash === p.hash) === i);
   const info = Object.fromEntries(DETAILS.filter((k) => typeof body[k] === 'string' && body[k].trim()).map((k) => [k, body[k].trim().slice(0, 1000)]));
   // Our own copy goes first. Its name is its content, so sending it twice changes nothing. Every original is `<hash>.jpg`:
-  // YouTube gives browsers the pictures of a test as WebP, and those keep their real type in the header.
-  const stored = await Promise.all(pictures.map(async ({ bytes, webp, ...picture }) => ({
-    ...picture, url: webp && store.url ? await put(store, fetcher, `${picture.hash}.jpg`, bytes) : await store.uploadImage(bytes, picture.hash),
+  // YouTube often gives browsers WebP or AVIF, and those keep their real type in the header.
+  const stored = await Promise.all(pictures.map(async ({ bytes, type, ...picture }) => ({
+    ...picture, url: type !== 'image/jpeg' && store.url ? await put(store, fetcher, `${picture.hash}.jpg`, type, bytes) : await store.uploadImage(bytes, picture.hash),
   })));
   return store.rpc('tb2_capture', { vid: body.video, info, pictures: stored });
 }
@@ -112,7 +129,7 @@ async function light({ body, store, fetcher }) {
     if (!size || size.width > width || size.width < 160) throw new Problem(400, `w${width} must be a WebP up to ${width} wide`);
     return { path: `w${width}/${body.hash}.webp`, bytes };
   });
-  await Promise.all(copies.map(({ path, bytes }) => put(store, fetcher, path, bytes)));
+  await Promise.all(copies.map(({ path, bytes }) => put(store, fetcher, path, 'image/webp', bytes)));
   if (!(await store.rpc('tb2_light', { picture: body.hash }))) throw new Problem(404, 'Nobody uses that picture');
   return { ok: true };
 }

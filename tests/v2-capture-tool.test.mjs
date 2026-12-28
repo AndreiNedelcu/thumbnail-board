@@ -7,7 +7,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { dimensions } from '../supabase/functions/board-v2/capture.mjs';
+import { inspect } from '../supabase/functions/board-v2/capture.mjs';
 
 const python = process.env.TB_PYTHON || 'python3', folder = mkdtempSync(join(tmpdir(), 'tb-images-'));
 let ready = true;
@@ -20,7 +20,7 @@ const server = createServer(async (req, res) => {
   const body = raw ? JSON.parse(raw) : {}, path = req.url.split('?')[0], send = (value, status = 200) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
   if (path.endsWith('/light') && req.headers['x-auth-token'] !== 'test-only-token') return send({ ok: false }, 401);
   if (path.endsWith('/light') && req.method === 'GET') return send({ hashes: [...files.keys()].map((n) => n.slice(0, -4)).filter((h) => !light.has(h)) });
-  if (path.endsWith('/light')) { light.set(body.hash, [640, 320].map((w) => dimensions(new Uint8Array(Buffer.from(body['w' + w], 'base64'))))); return send({ ok: true }); }
+  if (path.endsWith('/light')) { light.set(body.hash, [640, 320].map((w) => inspect(new Uint8Array(Buffer.from(body['w' + w], 'base64'))))); return send({ ok: true }); }
   if (req.headers.authorization !== 'Bearer service' && !path.includes('/public/')) return send({}, 403);
   if (path.includes('/object/list/')) return send([...files].slice(body.offset, body.offset + body.limit).map(([name, f]) => ({ name, metadata: { cacheControl: f.cache } })));
   if (path.endsWith('/object/copy')) {
