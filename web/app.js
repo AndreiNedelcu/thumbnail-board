@@ -5,7 +5,7 @@ import * as inbox from './inbox.js';
 import { hold, owner, token, setToken } from './api.js';
 import { Steps, START } from './steps.js';
 import { h, ico, btn, colour, COLOURS, tagName, slug, facts, sideways } from './parts.js';
-import { picture, large, png, sharpen, rest, carry } from './pictures.js';
+import { picture, large, png, sharpen, rest, look, carry } from './pictures.js';
 
 const UNDO = 5000, SCREENFUL = 60;
 const still = matchMedia('(prefers-reduced-motion:reduce)'), small = matchMedia('(max-width:760px)');
@@ -90,8 +90,8 @@ export class App {
   pressed(e) { const b = e.target.closest?.('.t[data-id] > .open'); if (b) { this.from = b.getBoundingClientRect(); this.pick(b.parentElement.dataset.id, b); } }
   /** He is about to open one: its answers are on their way before the click. */
   guess(e) {
-    clearTimeout(this.soon); const id = e.target.closest?.('.t[data-id] > .open')?.parentElement.dataset.id; if (!id || !board.get1(id) || (e.type === 'pointerover' && e.pointerType !== 'mouse')) return;
-    if (e.type === 'pointerdown') board.ahead(id); else this.soon = setTimeout(() => board.ahead(id), 90);
+    clearTimeout(this.soon); const id = e.target.closest?.('.t[data-id] > .open')?.parentElement.dataset.id; if (!id || (e.type === 'pointerover' && e.pointerType !== 'mouse')) return;
+    const ask = () => { look(this.get(id)); if (board.get1(id)) board.ahead(id); }; if (e.type === 'pointerdown') ask(); else this.soon = setTimeout(ask, 90);
   }
   /** On the phone, the sharp copies of what he has in front, once everything has arrived. */
   sharp() {

@@ -35,14 +35,20 @@ export function sharpen(img, x) {
 export function rest() { for (const next of sharpening.values()) next.removeAttribute('src'); sharpening.clear(); }
 /** The large one: what is already here at once, and the original over it. */
 export function large(x) {
-  const img = picture(x, 640, { high: true }); img.draggable = true;
+  const img = picture(x, 640, { high: true }); img.draggable = true; look(x);
   if (x.l) better(img, original(x));
   return img;
 }
+/** What the original really is: all are kept as .jpg, but YouTube gives some as WebP or AVIF, and a file with the wrong ending does not open. */
+const kinds = new Map(), mouse = matchMedia('(hover:hover)');
+export function look(x) {
+  if (!x?.h || !mouse.matches || kinds.has(x.h)) return; kinds.set(x.h, null);
+  fetch(original(x), { method: 'HEAD' }).then((r) => { if (!r.ok) throw r; kinds.set(x.h, r.headers.get('content-type')); }).catch(() => kinds.delete(x.h));
+}
 /** Dragged out to another app, the original goes: as a file where files are taken, as an address everywhere else. */
 export function carry(data, x, name) {
-  const url = new URL(original(x), location.href).href;
-  data.effectAllowed = 'copy'; data.setData('DownloadURL', `image/jpeg:${name}.jpg:${url}`); data.setData('text/uri-list', url); data.setData('text/plain', url); data.setData('text/html', `<img src="${url}">`);
+  const url = new URL(original(x), location.href).href, end = { 'image/webp': 'webp', 'image/avif': 'avif' }[kinds.get(x.h)], file = `${name}.${end || 'jpg'}`;
+  data.effectAllowed = 'copy'; data.setData('DownloadURL', `image/${end || 'jpeg'}:${file}:${url}`); data.setData('text/uri-list', url); data.setData('text/plain', url); data.setData('text/html', `<img src="${url}">`);
 }
 export async function png(x) { // what the clipboard takes
   const bitmap = await createImageBitmap(await (await fetch(original(x))).blob()), canvas = document.createElement('canvas');
