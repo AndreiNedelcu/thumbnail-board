@@ -42,7 +42,7 @@ export async function fill(store, { backup, exported, candidates }) {
   if (exported) {
     const here = new Set(videos.map((v) => v.id)), records = (await lines(`${exported}/tb2_records.jsonl`)).filter((r) => here.has(r.id));
     for (let i = 0; i < records.length; i += 200) await store.rpc('tb2_put_records', { rows: records.slice(i, i + 200) });
-    for (const [table, columns] of [['tb2_words', 'word,idea,seen'], ['tb2_ideas', 'idea,look,label,rank,shown'], ['tb2_similar', 'item_id,ids']]) {
+    for (const [table, columns] of [['tb2_words', 'word,idea,seen,kind'], ['tb2_ideas', 'idea,look,label,rank,shown'], ['tb2_similar', 'item_id,ids']]) {
       const rows = await lines(`${exported}/${table}.jsonl`);
       for (let i = 0; i < rows.length; i += 1000) await db.query(`insert into ${table}(${columns}) select ${columns} from jsonb_populate_recordset(null::${table}, $1)`, [JSON.stringify(rows.slice(i, i + 1000))]);
     }
