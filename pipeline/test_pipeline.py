@@ -41,6 +41,10 @@ class Words(unittest.TestCase):
         self.assertEqual(k['"run'], 1); self.assertEqual(k['"vox'], .5); self.assertEqual(k['"who'] if '"who' in k else 0, 0)
         only = record(people={"count": 0, "main": []}); self.assertNotIn("woman", self.keys(only, title="Women"))
 
+    def test_what_is_said_not_to_be_there(self):
+        k = self.keys(record(dominant={"what": "person", "es": "mujer sin gafas", "en": "woman without glasses", "position": "center"}))
+        self.assertIn("woman", k); self.assertNotIn("glasses", k); self.assertNotIn("none+text", k)
+
     def test_two_who_look_at_each_other(self):
         other = {**PERSON, "looks_at": "person"}; two = lambda *main: self.keys(record(people={"count": 2, "main": list(main)})).get("face to face", 0)
         self.assertGreater(two(other, other), .8); self.assertLess(two(PERSON, other), .6); self.assertEqual(two(PERSON, PERSON), 0)

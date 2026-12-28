@@ -25,10 +25,10 @@ before(async () => {
     row(4, { woman: 1, surprise: 0.9, 'surprise+woman': 0.9, '"dead': 1, '@matt davella': 0.9 }, 2),
     row(5, { man: 1, surprise: 0.9, skull: 0.8, dead: 0.7, '"red': 1, '@vox': 0.9 }, 3),
   ] });
-  const word = (idea, seen, ...words) => words.map((w) => ({ word: w, idea, seen }));
+  const kinds = { red: 'quality', surprise: 'quality', '': null }, word = (idea, seen, ...words) => words.map((w) => ({ word: w, idea, seen, kind: idea in kinds ? kinds[idea] : 'thing' }));
   const words = [...word('arrow', false, 'arrow', 'arrows', 'flecha', 'flechas'), ...word('red', true, 'red', 'rojo', 'roja', 'rojos', 'rojas'), ...word('woman', true, 'woman', 'mujer'), ...word('man', true, 'man', 'hombre'),
-    ...word('surprise', false, 'surprise', 'sorprendida', 'sorprendido'), ...word('dead', false, 'dead', 'muerto'), ...word('screenshot', false, 'captura de pantalla', 'screenshot'), ...word('interface', false, 'app'),
-    ...word('before and after', false, 'antes y despues'), ...word('', false, 'de', 'una', 'la', 'miniatura', 'y')];
+    ...word('surprise', false, 'surprise', 'sorprendida', 'sorprendido'), ...word('dead', false, 'dead', 'muerto'), ...word('text', true, 'text', 'texto'), ...word('person', true, 'persona'), ...word('none', false, 'none', 'sin', 'no', 'without'), ...word('faceless', false, 'sin mujer'), ...word('wireless', false, 'sin cables').map((w) => ({ ...w, kind: null })), ...word('screenshot', false, 'captura de pantalla', 'screenshot'), ...word('interface', false, 'app'),
+    ...word('before and after', false, 'antes y despues'), ...word('', false, 'de', 'una', 'la', 'miniatura', 'y', 'con')];
   await store.db.query('insert into tb2_words select * from jsonb_populate_recordset(null::tb2_words,$1)', [JSON.stringify(words)]);
   await store.db.query('insert into tb2_ideas select * from jsonb_populate_recordset(null::tb2_ideas,$1)', [JSON.stringify([['arrow', 1, 'Arrow', 2, ['gone0000000', id(3), id(2)]], ['red', 1, 'Red', 1, [id(2)]], ['dead', 5, 'Dead', 3, ['gone0000000']], ['woman', 2], ['man', 3], ['surprise', 4]].map(([idea, at, label, rank, shown]) => ({ idea, look: look(at), label, rank, shown })))]);
   await store.db.query('insert into tb2_similar(item_id,ids) values($1,$2)', [id(1), [id(3), id(2), 'gone0000000']]);
@@ -118,6 +118,30 @@ test('the Mac is told what lacks a record, and what changed since', async () => 
   await store.rpc('tb2_put_records', { rows: [row(2, { arrow: 1 }, 1, { about: 'Another title\nAperture' })] });
   assert.ok(!(await todo()).includes(id(2)));
   assert.equal((await store.db.query('select 1 from tb2_index where item_id=$1', [id(2)])).rows.length, 1, 'the old keys are gone');
+});
+test('sin, without, no and a minus take away what follows, up to the next thing', async () => {
+  const read = async (q) => (await store.rpc('tb2_read', { q })).filter((u) => !(u.not?.[0] ?? '').startsWith('"')).map((u) => (u.not ? '-' + u.not.join('&') : (u.must ? '!' : '') + (u.ideas[0] ?? `"${u.word}"`))).join(' ');
+  for (const [q, want] of [
+    ['rojo sin flecha', 'red -arrow'], ['red without arrow', 'red -arrow'], ['rojo no flecha', 'red -arrow'], ['rojo -flecha', 'red -arrow'], ['rojo -flecha mujer', 'red -arrow woman'],
+    ['mujer sin flecha roja', 'woman -arrow+red'], ['woman without red arrow', 'woman -arrow+red'], ['mujer sin flecha, rojo', 'woman -arrow red'], ['woman no arrow red man', 'woman -arrow red man'],
+    ['rojo sin flecha ni mujer', 'red -arrow -woman'], ['rojo sin flecha y con mujer', 'red -arrow woman'], ['sin flecha con mujer', '-arrow woman'], ['rojo sin flehca', 'red -arrow'], ['sin mujer', '-woman'],
+    ['mujer sin texto', 'woman !none+text'], ['flecha sin persona', 'arrow !none+person'], ['sin cables', 'wireless'],
+    ['no-code', 'none code'], ['top-down', 'top down'], ['flecha - rojo', 'arrow red'], ['-50% rojo', '50% red'], ['"no" rojo', '"no" red'], ['no', '"no"'], ['rojo sin', 'red'],
+  ]) assert.equal(await read(q), want, q);
+  assert.deepEqual(new Set(await ids('flecha -roja')), new Set([id(2), id(3)])); assert.deepEqual(await ids('flecha sin rojo'), await ids('arrow without red'));
+  assert.deepEqual(new Set(await ids('flecha sin flecha roja')), new Set([id(2), id(3)]));
+  assert.ok(!(await ids('sin flecha')).some((i) => [1, 2, 3].map(id).includes(i))); assert.ok((await ids('sin flecha')).includes(id(4)));
+  assert.deepEqual(await ids('sin zzzzzz'), [], 'taking away nothing is not a search');
+  assert.deepEqual(new Set(await ids('sorprendida')), new Set([id(4), id(5)])); assert.deepEqual(await ids('sorprendida -"dead"'), [id(5)]);
+});
+test('an exact tone, by how near it is and how much of it there is, with words too', async () => {
+  const lab = await store.rpc('tb2_lab', { hex: '1fb5ad' }); [66.79, -38.08, -6.51].forEach((v, k) => assert.ok(Math.abs(lab[k] - v) < 0.05, lab.join()));
+  const paint = (n, keys, palette) => ({ ...row(n, keys), about: `Title ${n}\n${n % 2 ? 'Vox' : 'Aperture'}`, palette });
+  await store.rpc('tb2_put_records', { rows: [paint(2, { arrow: 1 }, [['20b2aa', 0.3], ['000000', 0.7]]), paint(3, { arrow: 1 }, [['1fb5ad', 0.7]]), paint(4, { woman: 1 }, [['1fb5ad', 0.1], ['ffffff', 0.9]]), paint(5, { man: 1 }, [['2f7fe0', 1]])] });
+  assert.deepEqual(await ids('#1fb5ad'), [3, 2, 4].map(id)); assert.deepEqual(await ids('#1FB5AD'), await ids('#1fb5ad'));
+  assert.deepEqual(new Set(await ids('flecha #1fb5ad')), new Set([2, 3].map(id))); assert.deepEqual(await ids('#1fb5ad sin flecha'), [id(4)]);
+  assert.ok(!(await ids('flecha -#1fb5ad')).some((i) => [2, 3].map(id).includes(i))); assert.deepEqual(await ids('#1fb5a'), []);
+  assert.equal((await (await call(`/search?q=${encodeURIComponent('#1fb5ad')}&like=${id(3)}`)).json()).ids.includes(id(3)), false);
 });
 test('a deleted thumbnail leaves the search at once', async () => {
   await store.delete([id(3)]);
