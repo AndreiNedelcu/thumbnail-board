@@ -1,0 +1,106 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { openSearchStore } from '../pipeline/local-db.mjs';
+import { serve } from '../supabase/functions/board-v2/router.mjs';
+import { routes } from '../supabase/functions/board-v2/search.mjs';
+
+const cases = JSON.parse(await readFile(new URL('../pipeline/cases.json', import.meta.url), 'utf8'));
+const hash = (n) => String(n).padStart(64, '0');
+const look = (...at) => '[' + Array.from({ length: 256 }, (_, k) => (at.includes(k) ? 1 : 0.01)).join(',') + ']';
+const id = (n) => 'video00000' + n;
+const about = (n) => `Title ${n}\n${n % 2 ? 'Vox' : 'Aperture'}`;
+const row = (n, keys, at = 200, extra = {}) => ({ id: id(n), hash: hash(n), about: about(n), record: { n }, palette: [['ff0000', 0.6], ['ffffff', 0.4]], look: look(at), keys, ...extra });
+
+let store, call;
+const ids = async (q) => (await (await call('/search?q=' + encodeURIComponent(q))).json()).ids;
+
+before(async () => {
+  store = await openSearchStore();
+  await store.save([1, 2, 3, 4, 5, 6].map((n) => ({ id: id(n), title: `Title ${n}`, channel: n % 2 ? 'Vox' : 'Aperture', views: '1M', tags: ['style-minimal'], imageHash: hash(n), imageWidth: 1280, imageHeight: 720, thumbnailUrl: 'x' })));
+  await store.rpc('tb2_put_records', { rows: [
+    row(1, { arrow: 0.9, red: 0.3, 'arrow+red': 0.9 }, 1),                    // a red arrow
+    row(2, { arrow: 1, red: 0.9 }, 1),                                         // an arrow, and a lot of red elsewhere
+    row(3, { arrow: 1 }, 1),
+    row(4, { woman: 1, surprise: 0.9, 'surprise+woman': 0.9, '"dead': 1 }, 2),
+    row(5, { man: 1, surprise: 0.9, skull: 0.8, dead: 0.5, '"red': 1 }, 3),
+  ] });
+  const word = (idea, seen, ...words) => words.map((w) => ({ word: w, idea, seen }));
+  const words = [...word('arrow', false, 'arrow', 'arrows', 'flecha', 'flechas'), ...word('red', true, 'red', 'rojo', 'roja', 'rojos', 'rojas'), ...word('woman', true, 'woman', 'mujer'), ...word('man', true, 'man', 'hombre'),
+    ...word('surprise', false, 'surprise', 'sorprendida', 'sorprendido'), ...word('dead', false, 'dead', 'muerto'), ...word('screenshot', false, 'captura de pantalla', 'screenshot'), ...word('interface', false, 'app'),
+    ...word('before and after', false, 'antes y despues'), ...word('', false, 'de', 'una', 'la', 'miniatura', 'y')];
+  await store.db.query('insert into tb2_words select * from jsonb_populate_recordset(null::tb2_words,$1)', [JSON.stringify(words)]);
+  await store.db.query('insert into tb2_ideas select * from jsonb_populate_recordset(null::tb2_ideas,$1)', [JSON.stringify([['arrow', 1, 'flecha', 2], ['red', 1, 'rojo', 1], ['woman', 2], ['man', 3], ['surprise', 4]].map(([idea, at, label, rank]) => ({ idea, look: look(at), label, rank })))]);
+  await store.db.query('insert into tb2_similar(item_id,ids) values($1,$2)', [id(1), [id(3), id(2), 'gone0000000']]);
+  const run = serve({ store, authToken: 'test-only-token', routes });
+  call = (path, headers) => run(new Request('https://x.test/functions/v1/board-v2' + path, { headers }));
+});
+after(async () => store?.db.close());
+
+test('the database folds and reads words exactly like the pipeline', async () => {
+  for (const [text, want] of cases.fold) assert.equal(await store.rpc('tb2_fold', { t: text }), want, text);
+  for (const [text, want] of cases.read) assert.deepEqual((await store.rpc('tb2_read', { q: text })).flatMap((u) => u.ideas), want, text);
+});
+test('a search gives the same in Spanish and English, with plurals and accents', async () => {
+  const want = await ids('red arrow');
+  assert.equal(want[0], id(1), 'the arrow that is red goes before an arrow and something red');
+  for (const q of ['flecha roja', 'flechas rojas', 'FLÉCHAS  rojas!', 'arrows red']) assert.deepEqual(await ids(q), want, q);
+  assert.deepEqual(await ids('rojo'), await ids('red'));
+});
+test('only what answers comes back', async () => {
+  assert.deepEqual(await ids('mujer sorprendida'), [id(4)]);
+  assert.deepEqual(await ids('zzzzzz'), []);
+  assert.deepEqual(await ids(''), []);
+  assert.deepEqual(await ids('la de una'), []);
+});
+test('the word written on the picture answers, and quotes ask only for it', async () => {
+  assert.deepEqual(await ids('dead'), [id(4), id(5)]);
+  assert.ok(!(await ids('red')).includes(id(5)), 'RED written on a picture is not a red picture');
+  assert.deepEqual(await ids('"red"'), [id(5)]);
+  assert.deepEqual(await ids('"dead"'), [id(4)]);
+});
+test('it answers while typing and with a typo', async () => {
+  assert.deepEqual(await ids('flec'), await ids('flecha'));
+  assert.deepEqual(await ids('flehca'), await ids('flecha'));
+  assert.deepEqual(await ids('sorpredida'), await ids('sorprendida'));
+});
+test('odd searches never fail', async () => {
+  for (const q of ["'", '"', '%', '_____', '\\', "a' or 1=1 --", 'x'.repeat(5000), '日本', '🔥', '"" ""', '+', 'a+b "c']) assert.equal((await call('/search?q=' + encodeURIComponent(q))).status, 200, q);
+});
+test('the board is compact, newest first, and answers 304', async () => {
+  const r = await call('/board'); const { items } = await r.json();
+  assert.deepEqual(items[5], { id: id(1), t: 'Title 1', c: 'Vox', n: '1M', h: hash(1), k: 'ff0000' });
+  assert.deepEqual(items.map((i) => i.id), [6, 5, 4, 3, 2, 1].map(id));
+  assert.equal(items[0].k, undefined, 'a thumbnail without a record is on the board all the same');
+  assert.equal((await call('/board', { 'If-None-Match': r.headers.get('ETag') })).status, 304);
+});
+test('similar leaves out what is no longer on the board', async () => {
+  assert.deepEqual((await (await call('/similar?id=' + id(1))).json()).ids, [id(3), id(2)]);
+  assert.deepEqual((await (await call('/similar?id=' + id(6))).json()).ids, []);
+  assert.equal((await call('/similar?id=nope')).status, 400);
+});
+test('an item carries its record, its palette and the other thumbnails of its A/B test', async () => {
+  const variant = id(1) + '.0000000a', h = '0000000a' + '0'.repeat(56);
+  await store.db.query('insert into tb2_images(hash,width,height) values($1,720,404)', [h]);
+  await store.db.query('insert into tb2_variants(id,video_id,hash) values($1,$2,$3)', [variant, id(1), h]);
+  const item = await (await call('/item?id=' + id(1))).json();
+  assert.deepEqual(item, { id: id(1), video_id: id(1), title: 'Title 1', channel: 'Vox', views: '1M', tags: ['style-minimal'], saved: false, hash: hash(1), palette: [['ff0000', 0.6], ['ffffff', 0.4]], record: { n: 1 }, variants: [variant] });
+  assert.deepEqual((await (await call('/item?id=' + variant)).json()).variants, [id(1)]);
+  assert.equal((await (await call('/board')).json()).items.find((i) => i.id === variant).v, id(1));
+  assert.equal((await call('/item?id=video000099')).status, 404);
+});
+test('suggestions come in order', async () => assert.deepEqual((await (await call('/suggest')).json()).words, ['rojo', 'flecha']));
+test('the Mac is told what lacks a record, and what changed since', async () => {
+  const todo = async () => (await store.rpc('tb2_todo')).map((t) => t.id);
+  assert.deepEqual(new Set(await todo()), new Set([id(6), id(1) + '.0000000a']));
+  await store.save([{ id: id(2), title: 'Another title' }], 'update');
+  assert.ok((await todo()).includes(id(2)), 'a new title is indexed again');
+  await store.rpc('tb2_put_records', { rows: [row(2, { arrow: 1 }, 1, { about: 'Another title\nAperture' })] });
+  assert.ok(!(await todo()).includes(id(2)));
+  assert.equal((await store.db.query('select 1 from tb2_index where item_id=$1', [id(2)])).rows.length, 1, 'the old keys are gone');
+});
+test('a deleted thumbnail leaves the search at once', async () => {
+  await store.delete([id(3)]);
+  assert.ok(!(await ids('arrow')).includes(id(3)));
+  assert.deepEqual((await (await call('/similar?id=' + id(1))).json()).ids, [id(2)]);
+});

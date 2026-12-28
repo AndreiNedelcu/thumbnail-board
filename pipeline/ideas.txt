@@ -1,0 +1,128 @@
+# Words that are one idea in the search, whatever the language, the gender or the plural.
+# idea: every way to write it. The idea itself also counts. A phrase counts as one word. First match wins.
+# Colours
+red: rojo, roja, rojos, rojas, rojizo, rojiza, reddish, crimson, scarlet
+orange: naranja, naranjas, anaranjado, anaranjada
+yellow: amarillo, amarilla, amarillos, amarillas, dorado, dorada, golden
+green: verde, verdes, verdoso, verdosa, greenish
+blue: azul, azules, azulado, azulada, celeste, turquesa, bluish, navy, turquoise, cyan, cian
+purple: morado, morada, morados, moradas, violeta, violetas, lila, purpura, violet, lilac
+pink: rosa, rosas, rosado, rosada, fucsia, magenta, fuchsia
+brown: marron, marrones, pardo, parda
+black: negro, negra, negros, negras
+white: blanco, blanca, blancos, blancas
+gray: gris, grises, grisaceo, grisacea, grey, greyish, grayish
+black and white: blanco y negro, negro y blanco, white and black, escala de grises, monocromo, monocromatico, monocromatica, monochrome, monochromatic, grayscale, greyscale
+colorful: colorido, colorida, coloridos, coloridas, multicolor, colourful, multicolored, multicoloured, muchos colores, a todo color
+dark: oscuro, oscura, oscuros, oscuras, oscuridad, darkness
+light: claro, clara, claros, claras, luminoso, luminosa, bright
+# The frame
+background: fondo, fondos, backgrounds, backdrop
+text: texto, textos, palabra, palabras, letra, letras, titular, texts, word, words, letter, letters, lettering, typography, tipografia, caption
+none: sin, ningun, ninguna, without, no
+big: grande, grandes, gran, enorme, enormes, gigante, gigantes, gigantesco, gigantesca, large, huge, giant, enormous, oversized
+small: pequeno, pequena, pequenos, pequenas, diminuto, diminuta, tiny, little, miniature
+left: izquierda, izquierdo
+right: derecha, derecho
+top: arriba, superior, encima, above, upper
+bottom: abajo, inferior, debajo, below, lower
+center: centro, centrado, centrada, centrados, centradas, en medio, centre, centered, centred, middle
+split: dividido, dividida, divididos, divididas, partido en dos, partida en dos, dividido en dos, dividida en dos, en dos mitades, mitad, mitades, partido, partida, pantalla dividida, divided, half, halves, split screen, split in two, split in half, cut in half
+grid: cuadricula, rejilla, reticula, tiles, tiled
+before and after: antes y despues, antes despues, antes vs despues, before after, before vs after, transformacion, transformation
+comparison: comparacion, comparativa, comparando, versus, contra, vs, compare, compared, comparing
+gradient: degradado, degradados, gradients
+plain: liso, lisa, lisos, lisas, solido, solida, solid
+# People
+person: persona, personas, gente, alguien, individuo, people, someone, human, humans, persons, humano, humana, humanos
+man: hombre, hombres, chico, chicos, tio, senor, men, guy, guys, male
+woman: mujer, mujeres, chica, chicas, senora, women, female, lady
+child: nino, nina, ninos, ninas, crio, kid, kids, children, boy, boys, girl, girls
+baby: bebe, bebes, babies
+face: cara, caras, rostro, rostros, facial, faces
+hand: mano, manos, hands
+crowd: multitud, muchedumbre, grupo, grupos, publico, audiencia, group, groups, audience, mucha gente, muchas personas, many people, lots of people
+two: dos, par, pareja, ambos, ambas, pair, couple, both
+three: tres, trio
+look: mira, mirando, mirada, miran, observando, looks, looking, stare, staring, gaze, gazing, watching
+camera: camara, camaras, cameras
+point: senalar, senala, senalando, senalan, apuntar, apunta, apuntando, apuntan, pointing, points
+hold: sostener, sostiene, sosteniendo, sostienen, sujeta, sujetando, agarra, agarrando, holding, holds, gripping
+back: de espaldas, espaldas, desde atras, from behind, back view
+close up: primer plano, primeros planos, primerisimo primer plano, closeup, close ups, extreme close up
+surprise: sorpresa, sorprendido, sorprendida, sorprendidos, sorprendidas, asombrado, asombrada, asombro, impactado, impactada, boquiabierto, boquiabierta, boca abierta, con la boca abierta, surprised, shocked, shock, shocking, astonished, amazed, open mouth, open mouthed, mouth open
+serious: serio, seria, serios, serias, seriedad, stern
+smile: sonrisa, sonriendo, sonriente, sonrientes, sonrie, sonreir, smiling, smiles, grin, grinning
+laugh: risa, risas, riendo, riendose, carcajada, carcajadas, reir, laughing, laughter
+fear: miedo, asustado, asustada, asustados, temor, aterrado, aterrada, panico, scared, afraid, terrified, frightened, panic
+anger: enfado, enfadado, enfadada, enojado, enojada, enojo, furioso, furiosa, rabia, angry, furious, mad, rage
+sad: triste, tristes, tristeza, deprimido, deprimida, melancolia, sadness, depressed, unhappy
+disgust: asco, repulsion, disgusted
+doubt: duda, dudas, dudoso, dudosa, dudando, esceptico, esceptica, escepticismo, confundido, confundida, confuso, confusa, confusion, skeptical, sceptical, doubtful, confused, puzzled
+think: pensar, piensa, pensando, pensativo, pensativa, reflexionando, thinking, pensive, thoughtful
+tired: cansado, cansada, cansancio, agotado, agotada, agotamiento, exhausted, exhaustion, burnout
+talk: hablar, habla, hablando, charlando, conversando, conversacion, charla, speaking, talking, conversation, chatting
+# Marks
+arrow: flecha, flechas, arrows
+circle: circulo, circulos, circular, circles, circled
+underline: subrayado, subrayada, subrayar, underlined
+highlight: resaltado, resaltada, resaltados, highlighted, highlighter, marcador fluorescente
+crossed out: tachado, tachada, tachados, tachadas, strikethrough, crossed off
+glow: brillo, brillante, brillantes, resplandor, resplandeciente, destello, glowing, shine, shiny, luminous
+neon: neones
+outline: contorno, contornos, silueteado, recortado, recortada, outlined, cutout, cut out
+blur: borroso, borrosa, borrosos, desenfocado, desenfocada, desenfoque, difuminado, difuminada, blurred, blurry, out of focus
+pixelated: pixelado, pixelada, pixelados, censurado, censurada, censored
+border: borde, bordes, marco, marcos, borders, frame, frames, framed
+torn paper: papel roto, papel rasgado, ripped paper
+fire: fuego, llama, llamas, incendio, ardiendo, ardiente, quemando, quemandose, en llamas, flame, flames, burning, burnt, blaze, ablaze, on fire, in flames
+drip: gota, gotas, goteando, goteo, chorreando, drips, dripping, drop, drops
+speech bubble: bocadillo, globo de texto, globo de dialogo, burbuja de texto, burbuja de dialogo, bocadillo de texto, speech balloon
+magnifying glass: lupa, lupas, magnifier
+emoji: emojis, emoticono, emoticonos, emoticon, smiley
+# Style
+illustration: ilustracion, ilustraciones, ilustrado, ilustrada, ilustrados, illustrations, illustrated, vectorial, vector
+drawing: dibujo, dibujos, dibujado, dibujada, boceto, garabato, garabatos, drawings, drawn, sketch, sketches, doodle, doodles
+cartoon: dibujos animados, dibujo animado, caricatura, caricaturas, comic, comics, cartoons, animacion, animation
+hand drawn: dibujo a mano, dibujos a mano, dibujado a mano, dibujada a mano, hecho a mano, a mano, manuscrito, manuscrita, handdrawn, hand drawing, handwritten, handwriting
+3d: tridimensional, render, renderizado, render 3d, 3d render, rendered
+interface: interfaz, interfaces, pagina web, sitio web, web, app, apps, aplicacion, aplicaciones, ui, website, webpage, web page, application
+screenshot: captura de pantalla, capturas de pantalla, captura, capturas, pantallazo, pantallazos, screenshots, screen capture, screen shot, screen grab
+minimal: minimalista, minimalistas, minimalismo, minimo, sencillo, sencilla, simple, simples, minimalist, minimalistic, minimalism
+collage: collages, scrapbook
+meme: memes
+cinematic: cinematografico, cinematografica, cinematico, cinematica, de cine, de pelicula, filmic
+montage: fotomontaje, montaje, photoshop, photomontage, photo montage, photoshopped, composite
+photo: foto, fotos, fotografia, fotografias, photos, photograph, photography
+portrait: retrato, retratos, portraits
+# Hook and mood
+question: pregunta, preguntas, interrogacion, signo de interrogacion, signos de interrogacion, questions, question mark, question marks
+number: numero, numeros, cifra, cifras, numbers, digits
+secret: secreto, secretos, secreta, secrets
+warning: advertencia, alerta, aviso, alert, caution
+danger: peligro, peligroso, peligrosa, dangerous
+drama: dramatico, dramatica, dramatic
+humor: gracioso, graciosa, divertido, divertida, comico, comica, humour, funny, humorous, comedy, comedia
+curiosity: curioso, curiosa, curiosidad, intriga, intrigante, curious, intriguing
+mystery: misterio, misterioso, misteriosa, mysterious
+joy: alegria, alegre, feliz, felices, contento, contenta, felicidad, happy, joyful, happiness, cheerful
+calm: calma, tranquilo, tranquila, sereno, serena, peaceful, serene
+# Things people type often
+up: sube, suben, subiendo, ascendente, creciente, crecimiento, crece, creciendo, subida, al alza, rising, rise, upward, upwards, growing, growth, ascending, increasing, going up
+down: baja, bajan, bajando, descendente, cayendo, caida, cae, falling, fall, downward, downwards, decreasing, decline, declining, descending, going down
+logo: logos, logotipo, logotipos, logotype
+chart: grafico, graficos, grafica, graficas, diagrama, diagramas, charts, graph, graphs, diagram, diagrams
+map: mapa, mapas, maps
+screen: pantalla, pantallas, monitor, monitores, screens, display, monitors
+phone: movil, moviles, telefono, telefonos, smartphone, smartphones, celular, celulares, telefono movil, telefonos moviles, phones, cellphone, cell phone, mobile phone, mobile, iphone
+computer: ordenador, ordenadores, computadora, computadoras, computador, portatil, portatiles, ordenador portatil, computers, laptop, laptops, laptop computer, pc, macbook
+money: dinero, billete, billetes, dolar, dolares, euro, euros, moneda, monedas, efectivo, cash, bill, bills, banknote, banknotes, dollar, dollars, coin, coins
+code: codigo, codigos, codigo fuente, source code, coding
+social media: redes sociales, red social, social network, social networks
+ai: ia, inteligencia artificial, artificial intelligence
+usa: estados unidos, eeuu, ee uu, united states, us flag
+new york: nueva york, nyc
+# Words that say nothing about a picture
+-: el, la, los, las, un, una, unos, unas, de, del, al, a, ante, con, entre, y, o, u, e, que, como, por, para, su, sus, se, es, son, esta, este, esto, estan, estar, ser, lo, le, les, mas, muy, sobre, hacia, desde, en, the, an, of, at, on, in, with, and, or, to, for, from, by, is, are, be, being, it, its, his, her, their, this, that, these, those, as, into, over, while, who, which, thumbnail, thumbnails, miniatura, miniaturas, imagen, imagenes, image, images, estilo, style, concepto, concept, algo, something, cosa, cosas, thing, things, mostrando, showing, against, junto, next, buscar, search
+# A picture of the first is also a picture of the second
+> man person, woman person, child person, baby child, baby person, crowd person, smile joy, laugh joy, hand drawn drawing, before and after comparison, screenshot interface, screenshot screen, cartoon drawing, cartoon illustration, neon glow
