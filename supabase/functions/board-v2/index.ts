@@ -6,11 +6,12 @@ import { serve } from './router.mjs';
 import { routes as search } from './search.mjs';
 import { routes as capture } from './capture.mjs';
 import { routes as inbox } from './inbox.mjs';
+import { routes as inspire } from './inspire.mjs';
 
 const store = new SupabaseStore(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 Deno.serve(serve({
   store,
   authToken: Deno.env.get('TB_AUTH_TOKEN'),
   env: { youtubeKey: Deno.env.get('YOUTUBE_API_KEY') },
-  routes: { ...search, ...capture, ...inbox },
+  routes: { ...search, ...capture, ...inbox, ...inspire },
 }));
