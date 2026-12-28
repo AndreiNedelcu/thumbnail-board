@@ -44,7 +44,7 @@ def picks(measure, record, keys, lex):
     if written and "text:none" not in out:
         n = sum(len(t["literal"].split()) for t in written); out.add("text:" + ("few" if n <= 3 else "some" if n <= 6 else "many"))
         out.add("layout:" + SIDE[written[0]["position"]])                    # the main one goes first in the record
-        if any(t["role"] == "number" and t["share"] >= 3 for t in written): out.add("tags:number")
+        if any(t["share"] >= 3 and any(c.isdigit() for c in t["literal"]) for t in written): out.add("tags:number")
     if layout["type"] in ("split_two", "split_many") and record["read"]["hook"] in ("before_after", "comparison"): out.add("layout:versus")     # split_two alone is said of any picture with two parts
     if layout["type"] == "lineup": out.add("layout:row")
     if layout["type"] == "around_center": out.add("layout:around")
