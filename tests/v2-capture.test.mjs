@@ -17,7 +17,7 @@ const box = (name, ...parts) => { const b = Buffer.concat(parts); const head = B
 const avif = (seed, width, height) => { const size = Buffer.alloc(12); size.writeUInt32BE(width, 4); size.writeUInt32BE(height, 8); return Buffer.concat([box('ftyp', Buffer.from('avif\0\0\0\0avifmif1')), box('meta', Buffer.alloc(4), box('iprp', box('ispe', size))), box('mdat', Buffer.from(seed))]); };
 const image = (bytes, main) => ({ data: bytes.toString('base64'), main });
 
-let store, call, uploads = [], storageStatus = 200;
+let store, call, uploads = [], storageStatus = 200, visits = [], youtube, lost = new Map();
 before(async () => {
   store = await openLocalStore();
   const rpc = store.rpc.bind(store);
@@ -28,7 +28,12 @@ before(async () => {
   };
   store.uploadImage = async (bytes, hash) => { uploads.push(hash); return `https://x.test/${hash}.jpg`; };
   store.url = 'https://x.test'; store.key = 'service';
-  const fetcher = async (url, options) => { uploads.push(new URL(url).pathname.replace('/storage/v1/object/thumbnails/', '') + ' ' + options.headers['Content-Type'] + ' ' + options.headers['Cache-Control']); return new Response('{}', { status: storageStatus }); };
+  const fetcher = async (url, options) => {
+    const { host, pathname } = new URL(url);
+    if (host !== 'x.test') { visits.push(url); return youtube(url); }
+    if (options.method === 'HEAD') return new Response(null, { status: lost.get(pathname.split('/').pop().slice(0, 64)) ?? 200 });
+    uploads.push(new URL(url).pathname.replace('/storage/v1/object/thumbnails/', '') + ' ' + options.headers['Content-Type'] + ' ' + options.headers['Cache-Control']); return new Response('{}', { status: storageStatus });
+  };
   const run = serve({ store, authToken: TOKEN, routes, fetcher });
   call = async (method, path, body, token = TOKEN) => {
     const response = await run(new Request('https://x.test/functions/v1/board-v2' + path, { method, headers: { 'X-Auth-Token': token }, body: body && JSON.stringify(body) }));
@@ -188,4 +193,80 @@ test('variants stay when the main picture is deleted, and the first one he picks
   assert.equal((await store.get(video)).data.imageHash, hashOf(c));
   assert.deepEqual((await board(video)).map((r) => r.hash).sort(), [a, c, d].map(hashOf).sort());
   assert.equal((await reopened(video))[0].data.imageHash, hashOf(b), 'the picture he deleted is still known');
+});
+
+test('what he deleted is listed, the last first, and comes back where it was with its tags, its mark and its picture', async () => {
+  const video = 'capture0013', [a, b] = ['ya', 'yb'].map((x) => jpeg(x, 720, 404)), variant = `${video}.${hashOf(b).slice(0, 8)}`;
+  await call('POST', '/capture', { video, title: 'T', channel: 'C', views: '5K', images: [image(a, true), image(b)] });
+  for (const id of [video, variant]) { await call('POST', '/tags', { id, tags: ['style-minimal'] }); await call('POST', '/save', { id, saved: true }); }
+  const before = await board(video);
+  await call('POST', '/delete', { ids: [video] }); await call('POST', '/delete', { ids: [variant] });
+  await store.db.query("update tb_videos set deleted_at = deleted_at - interval '1 second' where id=$1", [video]); // the local clock only counts milliseconds
+  await call('POST', '/delete', { ids: [video] }); // twice changes nothing
+  assert.deepEqual(await board(video), []);
+  assert.equal((await call('GET', '/deleted', undefined, '')).status, 401);
+  assert.deepEqual((await call('GET', '/deleted')).items.filter((i) => i.t === 'T' && i.id.startsWith(video)), [
+    { id: variant, v: video, t: 'T', c: 'C', n: '5K', s: 1, h: hashOf(b) }, { id: video, t: 'T', c: 'C', n: '5K', s: 1, h: hashOf(a) }]);
+  assert.deepEqual(await call('POST', '/restore', { ids: [video, variant, 'capture0002', 'nobody00000'] }), { status: 200, ok: true, restored: [video, variant], missing: [] });
+  assert.deepEqual(await board(video), before);
+  const notes = await reopened(video);
+  assert.deepEqual(notes.map((w) => w.id).sort(), [video, variant]); assert.ok(notes.every((w) => w.deleted_at));
+  assert.ok(!(await call('GET', '/deleted')).items.some((i) => i.id.startsWith(video)));
+  assert.deepEqual((await call('POST', '/restore', { ids: [video] })).restored, []); assert.equal((await reopened(video)).length, 2);
+  // The mark he took off later does not come back.
+  await call('POST', '/save', { id: video, saved: false }); await call('POST', '/delete', { ids: [video] }); await call('POST', '/restore', { ids: [video] });
+  assert.equal((await board(video))[0].saved, false);
+  // Saving it again from YouTube brings its mark back too.
+  await call('POST', '/save', { id: video, saved: true }); await call('POST', '/delete', { ids: [video] });
+  await call('POST', '/capture', { video, restore: true, images: [image(a, true)] });
+  assert.equal((await board(video))[0].saved, true);
+});
+
+test('a deleted one without its picture says so and stays deleted', async () => {
+  const [video, bare] = ['capture0014', 'capture0015'], picture = jpeg('lost'), hash = hashOf(picture);
+  await call('POST', '/capture', { video, title: 'T', images: [image(picture, true)] });
+  await store.save([{ id: bare, title: 'Never had one' }]); await call('POST', '/delete', { ids: [video, bare] });
+  const listed = (await call('GET', '/deleted')).items.map((i) => i.id);
+  assert.ok(listed.includes(video)); assert.ok(!listed.includes(bare), 'there is nothing to show');
+  lost.set(hash, 400);
+  assert.deepEqual(await call('POST', '/restore', { ids: [video, bare] }), { status: 200, ok: true, restored: [], missing: [video, bare] });
+  lost.set(hash, 503);
+  assert.equal((await call('POST', '/restore', { ids: [video] })).status, 502, 'a Storage that is down has not lost anything');
+  assert.deepEqual([await board(video), await reopened(video)], [[], []]);
+  lost.clear();
+  assert.deepEqual((await call('POST', '/restore', { ids: [video] })).restored, [video]);
+  for (const ids of [undefined, [], ['../x'], Array(101).fill(video)]) assert.equal((await call('POST', '/restore', { ids })).status, 400);
+  assert.equal((await call('POST', '/restore', { ids: [video] }, 'wrong')).status, 401);
+});
+
+test('from the phone a link is enough: the largest public picture, with its title and channel', async () => {
+  const picture = jpeg('public', 640, 480), answers = { sddefault: () => new Response(picture) };
+  youtube = async (url) => (url.includes('/oembed') ? Response.json({ title: 'A talk', author_name: 'Someone', author_url: 'https://www.youtube.com/@some.one' }) : answers[url.match(/(\w+)\.jpg$/)[1]]?.() ?? new Response(picture, { status: 404 }));
+  visits = [];
+  assert.deepEqual(await call('POST', '/capture', { video: 'https://youtu.be/phone000001?si=abc' }), { status: 200, ok: true, added: ['phone000001'], existed: [], msg: 'Saved' });
+  const row = await store.get('phone000001');
+  assert.deepEqual([row.status, row.data.title, row.data.channel, row.data.channelHandle, row.data.imageHash, row.data.imageWidth], ['board', 'A talk', 'Someone', '@some.one', hashOf(picture), 640]);
+  assert.deepEqual(visits.filter((v) => !v.includes('oembed')), ['maxresdefault', 'hq720', 'sddefault'].map((n) => `https://i.ytimg.com/vi/phone000001/${n}.jpg`));
+  visits = [];
+  for (const video of ['phone000001', 'https://www.youtube.com/watch?app=desktop&v=phone000001&t=3s', 'https://m.youtube.com/shorts/phone000001?feature=share', 'https://youtube.com/live/phone000001', 'A talk\nhttps://youtu.be/phone000001'])
+    assert.deepEqual(await call('POST', '/capture', { video }), { status: 200, ok: true, added: [], existed: ['phone000001'], msg: 'Already on the board' }, video);
+  assert.deepEqual(visits, [], 'and YouTube is not asked again');
+  await call('POST', '/delete', { ids: ['phone000001'] });
+  assert.equal((await call('POST', '/capture', { video: 'phone000001' })).msg, 'You deleted it');
+  assert.deepEqual((await call('POST', '/capture', { video: 'phone000001', restore: true })).added, ['phone000001']);
+});
+
+test('a link cannot send it anywhere else, and what YouTube does not give is not saved', async () => {
+  visits = [];
+  for (const video of ['https://evil.test/watch?v=phone000002', 'https://youtube.com.evil.test/watch?v=phone000002', 'https://evil.test/https://youtu.be/phone000002', 'https://evil.test/?u=https://youtu.be/phone000002', 'http://127.0.0.1/shorts/phone000002',
+    'https://user@evil.test/youtu.be/phone000002', 'https://www.youtube.com/@channel', 'https://youtu.be/phone0000021', 'file:///etc/passwd', '../phone0002', '', undefined, 7, { a: 1 }])
+    assert.equal((await call('POST', '/capture', { video })).status, 400, String(video));
+  assert.deepEqual(visits, []);
+  const send = async (answer) => { youtube = async (url) => (url.includes('oembed') ? new Response('Unauthorized', { status: 401 }) : answer()); const { status, msg } = await call('POST', '/capture', { video: 'phone000002' }); return [status, msg]; };
+  assert.deepEqual(await send(() => new Response('', { status: 404 })), [404, 'YouTube has no such video']);
+  for (const answer of [() => new Response('', { status: 429 }), () => { throw new Error('offline'); }]) assert.deepEqual(await send(answer), [502, 'YouTube did not answer. Try again']);
+  assert.equal((await send(() => new Response('<html>sign in</html>')))[0], 400);
+  assert.equal(await store.get('phone000002'), null);
+  assert.deepEqual(await send(() => new Response(jpeg('untitled'))), [200, 'Saved'], 'without a title it is still saved');
+  assert.ok(visits.every((v) => /^https:\/\/(i\.ytimg\.com\/vi|www\.youtube\.com\/oembed\?url=https%3A%2F%2Fwww\.youtube\.com%2Fwatch%3Fv%3D)/.test(v)));
 });

@@ -5,16 +5,33 @@
 update storage.buckets set allowed_mime_types = allowed_mime_types || '{image/avif}'
   where id = 'thumbnails' and not 'image/avif' = any(allowed_mime_types);
 
--- What a video was, whole, before he saved it again: refused, or deleted with its tags and its picture.
+-- What a video or a variant was, whole, before it came back: refused, or deleted with its tags and its picture.
 create table public.tb2_reopened (
   video_id text not null references public.tb_videos(id),
   was jsonb not null,
-  at timestamptz not null default clock_timestamp(),
-  primary key (video_id, at)
+  at timestamptz not null default now()
 );
+create index tb2_reopened_video on public.tb2_reopened(video_id);
+-- The saved mark of a deleted video: tb_delete takes it away, and it comes back with the video.
+create table public.tb2_marks (video_id text primary key references public.tb_videos(id), saved_at timestamptz not null);
 alter table public.tb2_reopened enable row level security;
-revoke all on public.tb2_reopened from anon, authenticated;
-grant all on public.tb2_reopened to service_role;
+alter table public.tb2_marks enable row level security;
+revoke all on public.tb2_reopened, public.tb2_marks from anon, authenticated;
+grant all on public.tb2_reopened, public.tb2_marks to service_role;
+
+create function public.tb2_delete(ids text[]) returns jsonb language sql set search_path = public as $$
+  insert into tb2_marks(video_id, saved_at) select video_id, created_at from tb_favorites where video_id = any(ids)
+    on conflict (video_id) do update set saved_at = excluded.saved_at;
+  select tb_delete(ids);
+$$;
+
+-- Notes what these videos were and opens them again with everything he had put on them.
+create function public.tb2_reopen(ids text[], new_status text) returns void language sql set search_path = public as $$
+  insert into tb2_reopened(video_id, was) select id, to_jsonb(v) from tb_videos v where id = any(ids);
+  update tb_videos set status = new_status, deleted_at = null, updated_at = now() where id = any(ids);
+  insert into tb_favorites(video_id, created_at) select video_id, saved_at from tb2_marks where video_id = any(ids) on conflict do nothing;
+  delete from tb2_marks where video_id = any(ids);
+$$;
 
 -- Puts the pictures he chose for one video on the board, all or nothing. Only for what he saves by hand.
 -- pictures: [{ hash, width, height, url, main }]. A picture already on the board is told in `existed` and never added
@@ -33,8 +50,8 @@ begin
     if video.deleted_at is not null and not coalesce(restore, false) then
       return jsonb_build_object('ok', true, 'added', '[]'::jsonb, 'existed', '[]'::jsonb, 'refused', 'deleted');
     end if;
-    insert into tb2_reopened(video_id, was) values (vid, to_jsonb(video));
-    update tb_videos set status = 'inbox', deleted_at = null, updated_at = now() where id = vid returning * into video;
+    perform tb2_reopen(array[vid], 'inbox');
+    select * into video from tb_videos where id = vid;
   end if;
   insert into tb2_images(hash, width, height)
     select p->>'hash', (p->>'width')::integer, (p->>'height')::integer from jsonb_array_elements(pictures) p on conflict do nothing;
@@ -97,6 +114,34 @@ language sql set search_path = public as $$
   select coalesce(jsonb_agg(id), '[]'::jsonb) from changed;
 $$;
 
+-- What he deleted, the last first, in the shape of tb2_board_list. Without `h` it never had a picture. One whose picture is
+-- on the board again under the same video is not gone.
+create function public.tb2_deleted() returns jsonb language sql stable set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', g.id, 'v', nullif(g.video_id, g.id), 't', nullif(g.data->>'title', ''), 'c', nullif(g.data->>'channel', ''),
+    'n', nullif(g.data->>'views', ''), 's', case when g.saved then 1 end, 'h', g.hash, 'l', case when i.light then 1 end, 'k', r.palette->0->>0))
+    order by g.deleted_at desc, g.id), '[]')
+  from (
+    select v.id, v.id as video_id, v.data, v.data->>'imageHash' as hash, m.video_id is not null as saved, v.deleted_at
+      from tb_videos v left join tb2_marks m on m.video_id = v.id where v.deleted_at is not null and v.status in ('board', 'pending')
+    union all
+    select a.id, a.video_id, v.data, a.hash, a.saved_at is not null, a.deleted_at
+      from tb2_variants a join tb_videos v on v.id = a.video_id where a.deleted_at is not null) g
+  left join tb2_images i on i.hash = g.hash left join tb2_records r on r.item_id = g.id and r.hash = g.hash
+  where not exists (select from tb2_board b where b.video_id = g.video_id and b.hash = g.hash);
+$$;
+
+-- Puts deleted videos and variants back where they were, and answers with them.
+create function public.tb2_restore(ids text[]) returns jsonb language plpgsql set search_path = public as $$
+declare videos text[]; variants text[];
+begin
+  select coalesce(array_agg(id), '{}') into videos from (select id from tb_videos where id = any(ids) and deleted_at is not null for update) v;
+  perform tb2_reopen(videos, 'board');
+  select coalesce(array_agg(id), '{}') into variants from (select id from tb2_variants where id = any(ids) and deleted_at is not null for update) a;
+  insert into tb2_reopened(video_id, was) select video_id, to_jsonb(a) from tb2_variants a where id = any(variants);
+  update tb2_variants set deleted_at = null where id = any(variants);
+  return to_jsonb(videos || variants);
+end $$;
+
 -- The pictures in use that still have no light copies, the newest first.
 create function public.tb2_without_light() returns jsonb
 language sql stable set search_path = public as $$
@@ -121,5 +166,5 @@ begin
   return found;
 end $$;
 
-revoke execute on function public.tb2_capture(text,jsonb,jsonb,boolean), public.tb2_captured(text), public.tb2_change_variants(text[],jsonb), public.tb2_without_light(), public.tb2_light(text) from public, anon, authenticated;
-grant execute on function public.tb2_capture(text,jsonb,jsonb,boolean), public.tb2_captured(text), public.tb2_change_variants(text[],jsonb), public.tb2_without_light(), public.tb2_light(text) to service_role;
+revoke execute on function public.tb2_capture(text,jsonb,jsonb,boolean), public.tb2_captured(text), public.tb2_change_variants(text[],jsonb), public.tb2_delete(text[]), public.tb2_reopen(text[],text), public.tb2_deleted(), public.tb2_restore(text[]), public.tb2_without_light(), public.tb2_light(text) from public, anon, authenticated;
+grant execute on function public.tb2_capture(text,jsonb,jsonb,boolean), public.tb2_captured(text), public.tb2_change_variants(text[],jsonb), public.tb2_delete(text[]), public.tb2_reopen(text[],text), public.tb2_deleted(), public.tb2_restore(text[]), public.tb2_without_light(), public.tb2_light(text) to service_role;
