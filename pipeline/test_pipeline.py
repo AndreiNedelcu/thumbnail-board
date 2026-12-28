@@ -111,17 +111,17 @@ class Pack(unittest.TestCase):
     """What the page searches in. That it says what the database says is tried in tests/v2-search-page.test.mjs, over pipeline/example.py."""
     def test_the_files_change_only_when_something_does(self):
         with tempfile.TemporaryDirectory() as f:
-            s = Store(f); _, records, ideas, known = example.rows(s); files, now = pack.pack(s, records, ideas, known); self.assertEqual(set(files), set(now.values()))
-            self.assertEqual(pack.pack(s, records, ideas, known)[1], now)
-            more = [*records, {**records[0], "id": "another0001", "hash": "f" * 64, "look": records[1]["look"]}]; again = pack.pack(s, more, ideas, known)[1]
+            s = Store(f); _, records, ideas, known, lists = example.rows(s); files, now = pack.pack(s, records, ideas, known, lists); self.assertEqual(set(files), set(now.values()))
+            self.assertEqual(pack.pack(s, records, ideas, known, lists)[1], now)
+            more = [*records, {**records[0], "id": "another0001", "hash": "f" * 64, "look": records[1]["look"]}]; again = pack.pack(s, more, ideas, known, lists)[1]
             self.assertEqual(again["looks"], now["looks"], "one more goes in the small file"); self.assertNotEqual(again["index"], now["index"])
             limit, pack.EXTRA = pack.EXTRA, 0
-            try: self.assertNotEqual(pack.pack(s, more, ideas, known)[1]["looks"], now["looks"], "and when there are many, in the other")
+            try: self.assertNotEqual(pack.pack(s, more, ideas, known, lists)[1]["looks"], now["looks"], "and when there are many, in the other")
             finally: pack.EXTRA = limit
 
     def test_a_look_is_the_same_number_in_the_database(self):
         with tempfile.TemporaryDirectory() as f:
-            s = Store(f); _, records, ideas, _ = example.rows(s); grid = pack.Grid(s)
+            s = Store(f); _, records, ideas, *_ = example.rows(s); grid = pack.Grid(s)
             for kind, rows in (("pictures", records), ("ideas", ideas)):
                 said = np.array([json.loads(r["look"]) for r in rows]); self.assertTrue((np.float16(said) == grid.levels(kind, rows) * grid.steps[kind]).all())
 
@@ -133,10 +133,10 @@ class Pack(unittest.TestCase):
             def erase(s, bucket, name): del s.kept[name]
             def rpc(s, name, files): assert name == "tb2_files_set" and all(f in s.kept for f in files.values()); s.did.append((name, files))
         with tempfile.TemporaryDirectory() as f:
-            s, server, quiet = Store(f), Fake(), lambda *a: None; _, records, ideas, known = example.rows(s); send = lambda some: pack.publish(s, server, some, ideas, known, quiet)
-            self.assertEqual(send(records), 2); self.assertEqual([c for _, c in server.did[:-1]], [pack.YEAR] * 2); self.assertEqual(server.did[-1][0], "tb2_files_set", "it is said when they are there"); self.assertEqual(send(records), 0); self.assertEqual(len(server.did), 3)
-            for n in range(6): records[n]["palette"] = records[n + 9]["palette"]; self.assertEqual(send(records), 1)
-            now = server.did[-1][1]; self.assertIn(now["index"], server.kept); self.assertIn(now["looks"], server.kept); self.assertEqual(len(server.kept), 6, "the two in use and four before")
+            s, server, quiet = Store(f), Fake(), lambda *a: None; _, records, ideas, known, lists = example.rows(s); send = lambda some: pack.publish(s, server, some, ideas, known, lists, quiet)
+            self.assertEqual(send(records), 3); self.assertEqual([c for _, c in server.did[:-1]], [pack.YEAR] * 3); self.assertEqual(server.did[-1][0], "tb2_files_set", "it is said when they are there"); self.assertEqual(send(records), 0); self.assertEqual(len(server.did), 4)
+            for n in range(8): records[n]["palette"] = records[n + 9]["palette"]; self.assertEqual(send(records), 1)
+            now = server.did[-1][1]; self.assertIn(now["index"], server.kept); self.assertIn(now["looks"], server.kept); self.assertEqual(len(server.kept), 9, "the three in use and six of the ones before")
 
     def test_what_a_visit_draws_first_is_asked_for_once_a_day(self):
         class Fake:

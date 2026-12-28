@@ -40,7 +40,7 @@ function compose() {
     const ids = group.sort((a, b) => !!a.v - !!b.v).map((x) => x.id);
     ids.forEach((id, n) => tests.set(id, { letter: String.fromCharCode(65 + n), all: ids }));
   }
-  finder ? finder.board(items) : bringing?.then((m) => m.board(items), () => {}); return true;
+  helper ? helper.board(items) : bringing?.then((m) => m.board(items), () => {}); return true;
 }
 
 // ---- Where the list comes from ----
@@ -78,7 +78,7 @@ export function load(early) { return coming ||= ask(early).finally(() => { comin
 export const complete = () => (whole ? Promise.resolve() : load());
 async function ask(early) {
   if (filed) return news();
-  bring(pointer()); const now = await pointer(); if (!now) return fromServer(early);
+  begin(); const now = await pointer(); if (!now) return fromServer(early);
   if (!whole) { take({ at: now.at, items: now.items }); early?.(); }
   try { const changed = await newer(now); filed = true; later(); return changed; } catch { return fromServer(); }
 }
@@ -86,7 +86,7 @@ async function ask(early) {
 async function news(round = 0) {
   clearTimeout(again); const since = Date.now(), now = await read('/now'); let changed = await newer(now); given = now.stars;
   if (!now.busy) settle(since); else if (round < ROUNDS) later(round + 1);
-  if (compose()) changed = true; keep(); if (now.index !== indexed) bring(now); return changed;
+  if (compose()) changed = true; keep(); if (filesOf(now) !== asking) bring(now); return changed;
 }
 function later(round = 0) { clearTimeout(again); again = setTimeout(() => news(round).then((changed) => { if (changed) told(); }).catch(() => {}), round && 500 * 2 ** round); }
 async function fromServer(early) {
@@ -97,11 +97,15 @@ async function fromServer(early) {
 }
 
 // The search answers here, in some milliseconds, as soon as its files have come (web/search/quick.js): after the first thumbnails, and with nothing of it before them.
-let finder = null, bringing = null, tried = null, indexed = null, arrived; const soon = new Promise((ok) => { arrived = ok; });
+const PATIENCE = 1500; // ms
+let helper = null, finder = null, bringing = null, tried = null, asking = null, arrived; const soon = new Promise((ok) => { arrived = ok; });
+const filesOf = (now) => `${now?.similar} ${now?.index}`;
+/** Once a visit, and again if the last time nothing came. */
+function begin() { if (!bringing || asking === null) bring(pointer()); }
 function bring(now) {
-  Promise.resolve(now).then((n) => { indexed = n?.index; });
-  bringing ||= import('./search/quick.js').then((m) => { m.tell({ arrived() { finder = m; arrived(); } }); return m; });
-  tried = bringing.then((m) => { m.board(items); return m.refresh(now); }, () => { bringing = null; }).then(() => { if (!finder) indexed = null; }); // the next time, again
+  asking = undefined; Promise.resolve(now).then((n) => { asking = filesOf(n); });
+  bringing ||= import('./search/quick.js').then((m) => { m.tell({ arrived() { finder = m; arrived(); } }); return helper = m; });
+  tried = bringing.then((m) => { m.board(items); return m.refresh(now); }, () => { bringing = null; }).then(() => { if (!finder) asking = null; }); // the next time, again
 }
 
 // ---- What the server knows of each one, asked once ----
@@ -116,7 +120,6 @@ function once(path) {
 }
 const path = { similar: (id) => `/similar?id=${id}`, item: (id) => `/item?id=${id}` };
 export const item = (id) => once(path.item(id));
-export const similar = (id) => once(path.similar(id));
 const here = (value) => Object.assign(Promise.resolve(value), { value }), waited = new Map();
 /** /search or /filters: from here when it can be. While the files are on their way, whoever says it first, this page or the server. */
 function find(kind, p) {
@@ -126,8 +129,16 @@ function find(kind, p) {
   if (!finder && !String(p)) first = files(); // the filters with nothing picked, asked for in case he opens them: that is no reason to ask the database
   else {
     const theirs = once(to); if (finder || 'value' in theirs) return theirs;
-    bringing?.then((m) => m.hurry(), () => {}); first = Promise.any([theirs, files()]).catch((error) => { throw error.errors[0]; });
+    bringing?.then((m) => m.hurry('search'), () => {}); first = Promise.any([theirs, files()]).catch((error) => { throw error.errors[0]; });
   }
+  waited.set(to, first); first.then((value) => { first.value = value; }, () => {}).finally(() => setTimeout(() => waited.delete(to))); return first;
+}
+/** What is like that one. Its file is on its way since the first thumbnails, and at once from now on: it takes less than the database, that only answers for the
+ *  ones it does not have, or when it is slow in coming. */
+export function similar(id) {
+  const to = path.similar(id), known = () => { const ids = helper?.similar(id); return ids && { ids: ids.filter((o) => by.has(o)) }; }, mine = known(); if (mine) return here(mine);
+  if (asked.has(to)) return once(to); if (waited.has(to)) return waited.get(to); begin();
+  const theirs = () => known() ?? once(to), first = Promise.any([bringing.then((m) => m.hurry('similar')).then(theirs), new Promise((ok) => setTimeout(ok, PATIENCE)).then(theirs)]).catch((error) => { throw error.errors[0]; });
   waited.set(to, first); first.then((value) => { first.value = value; }, () => {}).finally(() => setTimeout(() => waited.delete(to))); return first;
 }
 export const search = (q, like) => find('search', new URLSearchParams(like ? { q, like } : { q }));

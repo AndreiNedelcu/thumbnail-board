@@ -27,51 +27,53 @@ after(async () => { globalThis.fetch = realFetch; await store?.db.close(); });
 beforeEach(() => { calls = []; cdn = null; });
 
 test('they have what /board gives, but for the stars, and are written only when something changed', async () => {
-  assert.equal((await rows('select * from tb2_changes')).length, 1, 'one for each time he saves, not for each thumbnail'); await store.rpc('tb2_rate', { item: id(3), value: 5 });
+  await store.rpc('tb2_rate', { item: id(3), value: 5 });
   assert.deepEqual(await write(), { ok: true, published: 1 }); const all = await board(); assert.equal(all.find((x) => x.id === id(3)).r, 5);
   assert.deepEqual(list(), all.map(({ r, ...x }) => x)); assert.deepEqual(now().items, list().slice(0, 60)); assert.deepEqual(Object.keys(now()).sort(), ['at', 'board', 'items', 'words']); assert.ok(!/"r":|inbox|tags/.test(JSON.stringify(now())));
   assert.deepEqual(calls, [`POST ${now().board}`, 'POST now.bin'], 'first the list, and then who says it is there'); assert.match(files.get(now().board).headers['Cache-Control'], /immutable/); assert.doesNotMatch(files.get('now.bin').headers['Cache-Control'], /immutable|no-cache/);
   calls = []; assert.deepEqual(await write(), { ok: true, published: 0 }); assert.deepEqual(calls, []);
 });
 
-test('whoever changes something the list shows, it is written again; what it does not show, no', async () => {
-  const waits = async () => (await rows('select 1 from tb2_changes')).length > 0;
+test('nothing is put on his tables: they are only read', async () => {
+  const on = await rows(`select c.relname, t.tgname from pg_trigger t join pg_class c on c.oid = t.tgrelid where not t.tgisinternal and c.relname like 'tb\\_%'`); assert.deepEqual(on.map((t) => `${t.relname} ${t.tgname}`), ['tb_videos tb_queue_assets'], 'the one that was there');
+});
+
+test('whoever changes something the list shows, the mark is another and it is written again', async () => {
+  const waits = async () => (await store.rpc('tb2_now')).busy;
   for (const [what, act, shown] of [
-    ['saved', () => store.favorite(id(5), true), true], ['not saved', () => store.favorite(id(5), false), true], ['the title', () => store.save([{ id: id(5), title: 'Another' }], 'update'), true], ['deleted', () => store.delete([id(6)]), true],
+    ['saved', () => store.favorite(id(5), true), true], ['another instead of that one', () => rows(`with gone as (delete from tb_favorites) insert into tb_favorites(video_id) values ('${id(10)}')`), true], ['not saved', () => store.favorite(id(10), false), true], ['only its place', () => rows(`update tb_videos set position = default where id = '${id(12)}'`), true], ['the title', () => store.save([{ id: id(5), title: 'Another' }], 'update'), true], ['deleted', () => store.delete([id(6)]), true],
     ['captured', () => store.save([{ id: 'captured001', title: 'New', imageHash: hash(900), imageWidth: 1280, imageHeight: 720 }]), true], ['a light copy', () => rows(`select tb2_light('${hash(900)}')`), true], ['a variant', () => rows(`insert into tb2_variants(id, video_id, hash) values ('captured001.abcdef01', 'captured001', '${hash(900)}')`), true],
-    ['tags', () => store.save([{ id: id(5), tags: ['x'] }], 'update'), false], ['the old inbox', () => store.save([{ id: 'inbox000001', title: 'x' }], 'add', 'inbox'), false], ['kept from it', () => store.decide(['inbox000001'], 'board'), true], ['stars', () => store.rpc('tb2_rate', { item: id(5), value: 2 }), false],
-  ]) { await act(); assert.equal(await waits(), shown, what); await write(); assert.equal(await waits(), false); assert.deepEqual(list(), (await board()).map(({ r, ...x }) => x), what); }
+    ['sent back to the inbox', () => rows(`select tb2_reopen(array['${id(13)}'], 'rejected')`), true], ['a variant saved', () => rows(`update tb2_variants set saved_at = now()`), true], ['a variant deleted', () => rows(`update tb2_variants set deleted_at = now()`), true],
+    ['tags, that move its date', () => store.save([{ id: id(5), tags: ['x'] }], 'update'), true], ['the old inbox', () => store.save([{ id: 'inbox000001', title: 'x' }], 'add', 'inbox'), false], ['kept from it', () => store.decide(['inbox000001'], 'board'), true], ['stars', () => store.rpc('tb2_rate', { item: id(5), value: 2 }), false],
+  ]) { const before = files.get('now.bin'); await act(); assert.equal(await waits(), shown, what); await write(); assert.equal(await waits(), false); assert.deepEqual(list(), (await board()).map(({ r, ...x }) => x), what); assert.equal(files.get('now.bin') !== before, shown, what); }
   assert.equal(list()[0].id, 'inbox000001');
 });
 
 test('one at a time, and what changes meanwhile is written too', async () => {
   await store.favorite(id(7), true); const turn = await store.rpc('tb2_publish_start', {}); assert.equal(await store.rpc('tb2_publish_start', {}), null); assert.equal((await write()).published, 0);
-  await store.favorite(id(8), true); assert.equal((await store.rpc('tb2_publish_done', { mine: turn.turn, file: 'x.bin', made: turn.at })).more, true); await write(); assert.equal(list().find((x) => x.id === id(8)).s, 1);
+  await store.favorite(id(8), true); assert.equal((await store.rpc('tb2_publish_done', { mine: turn.turn, file: 'x.bin', made: turn.at, seen: turn.mark })).more, true); await write(); assert.equal(list().find((x) => x.id === id(8)).s, 1);
   await store.favorite(id(7), false); const lost = await store.rpc('tb2_publish_start', {}); await rows(`update tb2_publishing set since = now() - interval '3 minutes'`); assert.equal((await write()).published, 1, 'one that died does not stop the next');
-  assert.equal(await store.rpc('tb2_publish_done', { mine: lost.turn, file: 'y.bin', made: lost.at }), null); assert.equal((await rows(`select 1 from tb2_files where name = 'y.bin'`)).length, 0);
+  assert.equal(await store.rpc('tb2_publish_done', { mine: lost.turn, file: 'y.bin', made: lost.at, seen: lost.mark }), null); assert.equal((await rows(`select 1 from tb2_files where name = 'y.bin'`)).length, 0);
   const old = (await rows(`select name from tb2_files where kind = 'board' and left_at is not null and name <> 'x.bin'`)).map((r) => r.name); assert.ok(old.length > 3 && old.every((n) => files.has(n)), 'a page may be opening with them');
   await rows(`update tb2_files set left_at = now() - interval '2 days' where left_at is not null`); await store.favorite(id(8), false); await write(); assert.ok(old.every((n) => n === now().board || !files.has(n))); assert.deepEqual(list().length, (await board()).length);
 });
 
 test('the files of the search are said in the same place, and the page hears of everything with one small answer', async () => {
-  await store.rpc('tb2_files_set', { files: { index: 'i1.bin', looks: 'l1.bin' } }); await write(); await store.rpc('tb2_files_set', { files: { index: 'i2.bin', looks: 'l1.bin' } }); await write(); assert.equal(now().index, 'i2.bin'); assert.equal(now().looks, 'l1.bin');
-  const r = await (await api(new Request('http://x.test/board-v2/now'))).json(); assert.deepEqual(r, { board: now().board, index: 'i2.bin', looks: 'l1.bin', at: now().at, busy: false, stars: r.stars }); assert.deepEqual(r.stars.sort(), [[id(3), 5], [id(5), 2]]);
+  await store.rpc('tb2_files_set', { files: { similar: 's1.bin', index: 'i1.bin', looks: 'l1.bin' } }); await write(); await store.rpc('tb2_files_set', { files: { similar: 's2.bin', index: 'i2.bin', looks: 'l1.bin' } }); await write(); assert.equal(now().index, 'i2.bin'); assert.equal(now().similar, 's2.bin'); assert.equal(now().looks, 'l1.bin');
+  const r = await (await api(new Request('http://x.test/board-v2/now'))).json(); assert.deepEqual(r, { board: now().board, similar: 's2.bin', index: 'i2.bin', looks: 'l1.bin', at: now().at, busy: false, stars: r.stars }); assert.deepEqual(r.stars.sort(), [[id(3), 5], [id(5), 2]]);
   const post = (token) => api(new Request('http://x.test/board-v2/publish', { method: 'POST', headers: { 'X-Auth-Token': token }, body: '{}' })); assert.equal((await post('no')).status, 401); assert.equal((await post('t')).status, 200);
   const old = serve({ store: { rpc: async () => { throw Object.assign(new Error('no such function'), { code: '42883' }); } }, authToken: 't', routes: search }); assert.equal((await old(new Request('http://x.test/board-v2/now'))).status, 503);
 });
 
-test('whatever goes wrong noting it down, what he was doing is done', async () => {
-  await rows('alter table tb2_changes rename to elsewhere'); await store.favorite(id(9), true); await store.save([{ id: 'captured002', title: 'x' }]); await store.delete(['captured002']); await rows('alter table elsewhere rename to tb2_changes');
-  assert.ok((await store.favorites()).includes(id(9))); assert.ok((await store.get('captured002')).deleted_at); await store.favorite(id(9), false); await write();
-});
-
-test('the database calls /publish by itself, once for each thing he does, and a call that cannot go out is not lost', async () => {
+test('the clock, or whoever opens the page, has it written: a call at most each ten seconds, and none when there is nothing', async () => {
   await store.db.exec(`create schema vault; create table vault.decrypted_secrets(name text, decrypted_secret text); insert into vault.decrypted_secrets values ('tb_api_url', 'https://x.test/functions/v1/board-api'), ('tb_auth_token', 'secret');
     create schema net; create table net.sent(url text, headers jsonb); create function net.http_post(url text, body jsonb default '{}', params jsonb default '{}', headers jsonb default '{}', timeout_milliseconds integer default 5000) returns bigint language sql as 'insert into net.sent values (url, headers) returning 1::bigint'`);
-  const sent = async () => (await rows('delete from net.sent returning url, headers')); await store.save([id(1), id(2)].map((i) => ({ id: i, title: 'Two at once' })), 'update'); assert.deepEqual(await sent(), [{ url: 'https://x.test/functions/v1/board-v2/publish', headers: { 'Content-Type': 'application/json', 'X-Auth-Token': 'secret' } }]);
-  await store.rpc('tb2_publish_late'); assert.equal((await sent()).length, 1, 'the clock, while it is not written'); await write(); await store.rpc('tb2_publish_late'); assert.equal((await sent()).length, 0);
-  await store.db.exec('alter table net.sent rename to broken'); await store.favorite(id(1), true); await store.db.exec('alter table net.broken rename to sent'); assert.ok((await store.favorites()).includes(id(1))); await store.rpc('tb2_publish_late'); assert.equal((await sent()).length, 1);
-  await rows(`update tb2_publishing set at = now() - interval '25 hours'`); await write(); assert.ok(Date.now() - now().at < 5000); await store.favorite(id(1), false); await store.db.exec('drop schema net cascade; drop schema vault cascade'); await write();
+  const sent = async () => (await rows('delete from net.sent returning url, headers')), clock = async () => { await store.rpc('tb2_publish_late'); return (await sent()).length; };
+  assert.equal(await clock(), 0); await store.save([id(1), id(2)].map((i) => ({ id: i, title: 'Two at once' })), 'update'); assert.equal((await sent()).length, 0, 'his own writing calls nobody');
+  await store.rpc('tb2_publish_late'); assert.deepEqual(await sent(), [{ url: 'https://x.test/functions/v1/board-v2/publish', headers: { 'Content-Type': 'application/json', 'X-Auth-Token': 'secret' } }]); assert.equal(await clock(), 0, 'it is on its way');
+  await rows(`update tb2_publishing set asked = now() - interval '11 seconds'`); assert.equal((await store.rpc('tb2_now')).busy, true); assert.equal((await sent()).length, 1); await write(); assert.equal(await clock(), 0); assert.equal((await store.rpc('tb2_now')).busy, false); assert.equal((await sent()).length, 0);
+  await store.favorite(id(1), true); await store.db.exec('alter table net.sent rename to broken'); await store.rpc('tb2_publish_late'); assert.equal((await store.rpc('tb2_now')).busy, true); await store.db.exec('alter table net.broken rename to sent'); assert.equal(await clock(), 1, 'one that could not go out is asked for again');
+  await store.favorite(id(1), false); await write(); await rows(`update tb2_publishing set at = now() - interval '25 hours', asked = null`); assert.equal(await clock(), 1); assert.equal((await write()).published, 1); assert.ok(Date.now() - now().at < 5000); await store.db.exec('drop schema net cascade; drop schema vault cascade');
 });
 
 // ---- The page ----

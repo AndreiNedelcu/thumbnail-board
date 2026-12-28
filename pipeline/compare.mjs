@@ -7,6 +7,7 @@ import { openSearchStore } from './local-db.mjs';
 import { serve } from '../supabase/functions/board-v2/router.mjs';
 import { routes } from '../supabase/functions/board-v2/search.mjs';
 import { openSearch } from '../web/search/search.js';
+import { openAlike } from '../web/search/alike.js';
 
 export async function compare(folder, many = 1000, seed = 1) {
   const lines = async (name) => (await readFile(`${folder}/${name}.jsonl`, 'utf8')).split('\n').filter(Boolean).map((l) => JSON.parse(l));
@@ -14,7 +15,7 @@ export async function compare(folder, many = 1000, seed = 1) {
   const one = (list) => list[Math.floor(next() * list.length)], some = (n, make) => Array.from({ length: n }, make);
 
   const store = await openSearchStore(folder), api = serve({ store, authToken: 'x', routes }), get = async (path) => (await api(new Request('http://x/functions/v1/board-v2' + path))).json();
-  const now = JSON.parse(await readFile(`${folder}/now.json`)), open = async (name) => gunzipSync(await readFile(`${folder}/${name}`)), page = openSearch(await open(now.index), await open(now.looks));
+  const now = JSON.parse(await readFile(`${folder}/now.json`)), open = async (name) => gunzipSync(await readFile(`${folder}/${name}`)), page = openSearch(await open(now.index), await open(now.looks)), alike = openAlike(await open(now.similar));
 
   // Some tags put by hand and some stars, that the export does not have.
   const { items: before } = await get('/board'), OWN = ['good hook', 'arrow', 'style-minimal', 'para el lunes', 'Ñandú, "raro"'];
@@ -31,7 +32,7 @@ export async function compare(folder, many = 1000, seed = 1) {
   const picks = () => { const p = new URLSearchParams(); if (next() < .4) p.set('q', one(SHAPES)()); if (next() < .3) p.append('colour', tone().slice(1)); if (next() < .1) p.append('not_colour', tone().slice(1)); if (next() < .2) p.set('stars', Math.floor(next() * 6));
     for (const n of some(1 + Math.floor(next() * 3), () => 0)) { const kind = one(KINDS), k = one(offered[kind]).k; p.append(next() < .25 ? `not_${kind}` : kind, k); if (next() < .3) p.append(kind, one(offered[kind]).k); if (next() < .15) p.append('all', kind); } return p; };
 
-  const wrongs = { reading: [], first: [], order: [], set: [], counts: [] }; let ties = 0, asked = 0, empty = 0, took = 0, slowest = [0]; const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const wrongs = { reading: [], first: [], order: [], set: [], counts: [], similar: [] }; let ties = 0, asked = 0, empty = 0, took = 0, slowest = [0]; const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
   async function check(params, kind) {
     const p = Object.fromEntries(params), plain = kind === 'search', path = `/search?${params}`, t = performance.now(), mine = page.search(params), ms = performance.now() - t, { ids } = await get(path); asked++; took += ms; if (ms > slowest[0]) slowest = [ms, path]; if (!ids.length) empty++;
     if (same(mine, ids)) return; const q = decodeURIComponent(path);
@@ -45,6 +46,8 @@ export async function compare(folder, many = 1000, seed = 1) {
     await check(new URLSearchParams({ q }), 'search');
     if (n % 3 === 0) { const p = picks(); await check(p, 'filters'); if (n % 9 === 0) { const mine = page.filters(p), theirs = await get(`/filters?${p}`); mine.channels.sort((x, y) => y.n - x.n || (x.k < y.k ? -1 : 1)); theirs.channels.sort((x, y) => y.n - x.n || (x.k < y.k ? -1 : 1)); if (!same(mine, theirs)) { const bad = Object.keys(theirs).filter((k) => !same(mine[k], theirs[k])); wrongs.counts.push([decodeURIComponent(String(p)), bad.join(), JSON.stringify(mine[bad[0]]).slice(0, 200), JSON.stringify(theirs[bad[0]]).slice(0, 200)]); } } }
   }
+  const here = new Set((await get('/board')).items.map((x) => x.id));
+  for (const id of here) { const mine = alike(id)?.filter((o) => here.has(o)) ?? [], { ids } = await get(`/similar?id=${id}`); if (!same(mine, ids)) wrongs.similar.push([id, mine.length, ids.length]); }
   await store.db.close(); return { asked, empty, ties, wrongs, each: took / asked, slowest };
 }
 

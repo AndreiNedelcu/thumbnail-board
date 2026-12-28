@@ -88,7 +88,7 @@ def send(store, tables, server=None, log=print):
 def update(store, tables, server=None, log=print):
     """The database first, and then the files with the same that the page searches in by itself."""
     if server: store.begun()
-    n = send(store, tables, server, log) + publish(store, server, tables["tb2_records"], tables["tb2_ideas"], tables["tb2_words"], log)
+    n = send(store, tables, server, log) + publish(store, server, tables["tb2_records"], tables["tb2_ideas"], tables["tb2_words"], tables["tb2_similar"], log)
     if server: store.finished(True)
     return n
 
@@ -112,7 +112,7 @@ def main():
         a.out.mkdir(parents=True, exist_ok=True)
         for name, rows in {**t, "items": s.items()}.items():
             with open(a.out / f"{name}.jsonl", "w") as f: f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
-        files, now = pack(s, t["tb2_records"], t["tb2_ideas"], t["tb2_words"])
+        files, now = pack(s, t["tb2_records"], t["tb2_ideas"], t["tb2_words"], t["tb2_similar"])
         for name, data in {**files, "now.json": json.dumps(now).encode()}.items(): (a.out / name).write_bytes(data)
     n = update(s, t, server); print("would send" if a.dry_run else "sent", n, "rows")
 

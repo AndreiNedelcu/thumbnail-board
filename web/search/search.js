@@ -4,6 +4,7 @@
 //   const s = openSearch(index, looks); s.board(items); s.tags([[id, [tag, …]], …]);
 //   s.search(new URLSearchParams('q=flecha roja&not_tags=hand')) → ids, best first · s.filters(params) → what /filters answers · null: this one is for the server
 import { openTones } from '../tones.js';
+import { unbundle } from './alike.js';
 
 /** The names of the filters: the same as OFFER and OLD in supabase/functions/board-v2/search.mjs. */
 export const OFFER = {
@@ -112,11 +113,6 @@ function reader({ known, has, beginning, together, alike, written }) {
 
 // ---- Numbers ----
 const half = (x) => { const f = Math.fround(x), a = Math.abs(f); if (!a) return 0; const step = 2 ** Math.max(Math.floor(Math.log2(a)) - 10, -24), r = f / step, d = Math.floor(r), rest = r - d; return (rest > 0.5 || (rest === 0.5 && d % 2) ? d + 1 : d) * step; }; // half precision, as pgvector keeps an average
-function open(file) {
-  const bytes = new Uint8Array(file), first = new DataView(bytes.buffer, bytes.byteOffset).getUint32(0, true), text = new TextDecoder(), head = JSON.parse(text.decode(bytes.subarray(4, 4 + first))), part = {};
-  let at = 4 + first; for (const [name, size] of Object.entries(head.parts)) { part[name] = bytes.subarray(at, at + size); at += size; }
-  return { ...head, bytes: part, lines: (name) => (part[name].length ? text.decode(part[name]).split('\n') : []), whole(name) { const b = part[name], n = b.length / 2, out = new Uint16Array(n); for (let i = 0; i < n; i++) out[i] = b[i] | (b[n + i] << 8); return out; } };
-}
 const signed = (u) => { const out = new Int16Array(u.length); for (let i = 0; i < u.length; i++) out[i] = u[i] & 1 ? -(u[i] + 1) / 2 : u[i] / 2; return out; };
 
 /** The same as `asked` of the server. */
@@ -127,7 +123,7 @@ function asked(params) {
 }
 
 export function openSearch(index, looks) {
-  const x = open(index), y = open(looks), ids = x.lines('ids'), N = ids.length, at = new Map(ids.map((id, n) => [id, n]));
+  const x = unbundle(index), y = unbundle(looks), ids = x.lines('ids'), N = ids.length, at = new Map(ids.map((id, n) => [id, n]));
 
   // What each picture answers to: for each key, the pictures and how well.
   const keys = x.lines('keys'), counts = x.whole('counts'), items = x.whole('items'), of = x.bytes.levels, weights = Float32Array.from(x.weights), from = new Uint32Array(keys.length + 1);
