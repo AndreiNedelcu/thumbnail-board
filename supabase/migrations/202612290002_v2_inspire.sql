@@ -1,5 +1,5 @@
 -- Inspiration for a video: he gives a script, his Mac answers with visual ideas and the thumbnails of his board that would serve each one.
--- It only adds. The scripts are private: nobody but the service role reads these tables, and a script is erased from here as soon as its ideas are ready.
+-- It only adds. The scripts are private: nobody but the service role reads these tables, and a script is erased from here as soon as its ideas are ready, or a week after it failed.
 
 create table public.tb2_inspire (
   id uuid primary key default gen_random_uuid(),
@@ -79,6 +79,9 @@ begin
   -- Left half done: the Mac went off, or lost the network. Three times and it is given up.
   update tb2_inspire set state = case when tries < 3 then 'waiting' else 'failed' end, error = case when tries < 3 then null else 'other' end, claim = null
     where state = 'working' and (coalesce((p->>'start')::boolean, false) or beat_at < now() - interval '3 minutes');
+  -- One that failed waits a week for him to try again. Then it goes, script and all; if it had found something, that stays.
+  update tb2_inspire set state = 'done', script = null, error = null where state = 'failed' and beat_at < now() - interval '7 days' and ideas <> '[]';
+  delete from tb2_inspire where state = 'failed' and beat_at < now() - interval '7 days';
   if coalesce((p->>'full')::boolean, false) then return null; end if;
   update tb2_inspire set state = 'working', claim = gen_random_uuid(), tries = tries + 1, beat_at = now(), said = null, ideas = '[]'
     where id = (select id from tb2_inspire where state = 'waiting' order by place limit 1) returning * into o;

@@ -81,6 +81,15 @@ test('when the plan has no more left it says so, and a full worker takes nothing
   const job = await next(); await save({ id, claim: job.claim, state: 'failed', error: 'limit' }); assert.equal((await call('GET', '/inspire?id=' + id)).error, 'limit');
 });
 
+test('a script that failed goes after a week, but not what it had found', async () => {
+  const [a, b, c] = await Promise.all(['a', 'b', 'c'].map((text) => call('POST', '/inspire', { text }))), found = [{ name: 'Una', why: 'Sí.', ids: [vid(1)] }];
+  for (let job; (job = await next());) await save({ id: job.id, claim: job.claim, state: 'failed', error: 'limit', ...(job.id === b.id ? { ideas: found } : {}) });
+  await store.db.query("update tb2_inspire set beat_at = now() - interval '6 days'"); await next(); assert.equal((await call('GET', '/inspire')).items.length, 3);
+  await call('POST', '/inspire', { again: c.id }); await store.db.query("update tb2_inspire set beat_at = now() - interval '8 days' where state = 'failed'"); await next({ full: true });
+  assert.equal(await row(a.id), undefined); assert.equal((await row(c.id)).script, 'c', 'he had asked for it again');
+  assert.equal((await row(b.id)).script, null); const kept = await call('GET', '/inspire?id=' + b.id); assert.deepEqual([kept.state, kept.error, kept.ideas], ['done', undefined, found]);
+});
+
 test('forgotten: it leaves the list and the Mac stops', async () => {
   const { id } = await call('POST', '/inspire', { text: 'x' }), job = await next();
   assert.deepEqual(await call('POST', '/inspire/forget', { id }), { ok: true }); assert.deepEqual(await call('POST', '/inspire/forget', { id }), { ok: false });
