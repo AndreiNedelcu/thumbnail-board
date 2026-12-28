@@ -183,7 +183,7 @@ export class App {
   views(id) { const { n } = this.get(id); return n && h('span.n', { 'aria-label': `${n} views` }, n); }
   choice(id, w, i) {
     const x = this.get(id), img = picture(x, w * devicePixelRatio, { later: true }); begin(img, i < 30); // the first ones first, the rest behind
-    return h('div.t', { 'data-id': id, style: `background:#${x.k || '1a1a1c'}` }, img, h('button.open', { 'aria-label': `${x.t}, ${x.c}`, 'aria-pressed': 'false' }), h('span.ok', { html: ico('check').innerHTML }), this.views(id));
+    return h('div.t', { 'data-id': id, style: `background:#${x.k || '1a1a1c'}` }, img, h('button.open', { 'aria-label': `${x.t}, ${x.c}`, 'aria-pressed': 'false' }), this.views(id));
   }
   mark(id) { this.yes.has(id) ? this.yes.delete(id) : this.yes.add(id); this.saw(id); this.marks(); }
   saw(id) { if (this.page.includes(id)) return; this.page.push(id); inbox.see([id]); this.count(); }

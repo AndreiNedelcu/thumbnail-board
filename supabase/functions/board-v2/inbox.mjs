@@ -10,9 +10,9 @@ export const short = (n) => {
   return n >= 1e6 ? cut(n / 1e6, 'M') : n >= 1000 ? cut(n / 1000, 'K') : String(n);
 };
 
-/** open: best first. The new ones in rounds, each one varied (two per channel, never the same look twice), then what he has seen and not decided. */
-export function choose(open) {
-  const chosen = []; let left = open.filter((o) => !o.seen);
+/** Best first, in rounds, each one varied: two per channel and never the same look twice. */
+function rounds(left) {
+  const chosen = [];
   while (left.length) {
     const count = new Map(), taken = new Set(), next = [];
     for (const o of left) {
@@ -21,8 +21,10 @@ export function choose(open) {
     }
     left = next;
   }
-  return [...chosen, ...open.filter((o) => o.seen)];
+  return chosen;
 }
+/** open: best first. The new ones, then what he has seen and not decided. */
+export const choose = (open) => [...rounds(open.filter((o) => !o.seen)), ...rounds(open.filter((o) => o.seen))];
 
 function ids(value, name) {
   if (value === undefined) return [];

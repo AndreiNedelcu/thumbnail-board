@@ -120,6 +120,7 @@ test('the same picture twice is one candidate', async () => {
 test('best first and varied: two of a channel, one of each look, then what he left undecided', () => {
   const o = (id, channel_id, near = [], seen = false) => ({ id, channel_id, near, seen });
   assert.deepEqual(choose([o('a', 1), o('b', 1), o('c', 1), o('d', 2, ['a']), o('e', 3, [], true), o('f', 4)]).map((x) => x.id), ['a', 'b', 'f', 'c', 'd', 'e']);
+  assert.deepEqual(choose([o('a', 1, [], true), o('b', 2, ['a'], true), o('c', 3, [], true)]).map((x) => x.id), ['a', 'c', 'b'], 'the seen ones too');
   assert.equal(choose(Array.from({ length: 90 }, (_, n) => o(n, n >> 3))).length, 90); // all of them, the first of each channel first
 });
 
