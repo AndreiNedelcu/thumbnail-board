@@ -144,10 +144,10 @@ class Pack(unittest.TestCase):
             def public(s, bucket, name):
                 s.asked.append(name)
                 if name == "i.bin": raise OSError()
-                return json.dumps(s.now).encode()
+                return gzip.compress(json.dumps(s.now).encode())
         with tempfile.TemporaryDirectory() as f:
-            s, server = Store(f), Fake(); self.assertEqual(pack.near(s, server), 4); self.assertEqual(server.asked, ["now.json", "b.bin", "i.bin", "w320/1.webp", "w320/3.webp", "w640/1.webp"])
-            server.asked.clear(); self.assertEqual(pack.near(s, server), 0); self.assertEqual(server.asked, ["now.json", "i.bin"], "and again what did not come")
+            s, server = Store(f), Fake(); self.assertEqual(pack.near(s, server), 4); self.assertEqual(server.asked, ["now.bin", "b.bin", "i.bin", "w320/1.webp", "w320/3.webp", "w640/1.webp"])
+            server.asked.clear(); self.assertEqual(pack.near(s, server), 0); self.assertEqual(server.asked, ["now.bin", "i.bin"], "and again what did not come")
 
 
 class Kept(unittest.TestCase):

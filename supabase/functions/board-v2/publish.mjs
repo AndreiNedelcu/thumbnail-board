@@ -1,5 +1,6 @@
 // The board as files in Storage, behind its CDN: a visit does not wait for the database (202612290004_v2_board_files.sql).
-//   search/now.json     { board, index, looks, at, items, words }: which files there are, and what the page needs to draw at once
+//   search/now.bin      { board, index, looks, at, items, words }: which files there are, and what the page needs to draw at once. Gzip too:
+//                       7 KB fit in the first answer of a new connection and the 14 it has do not, and that is one trip more
 //   search/<name>.bin   the whole list of /board, gzip. Named by what it has, so it never changes
 // Nothing in them that GET /board and GET /suggest do not give to anybody, and without the stars. `POST /publish` is called by the database when something changes.
 import { Problem } from './router.mjs';
@@ -25,7 +26,7 @@ export async function publish(context) {
     const list = bytes(JSON.stringify(turn.items)), board = await named(list), now = { ...turn.files, board, at: turn.at, items: turn.items.slice(0, FIRST), words: turn.words };
     await storage(context, 'POST', board, await gzip(list), { 'Content-Type': 'application/octet-stream', 'Cache-Control': FOREVER, 'x-upsert': 'true' });
     if (Date.now() - since > PATIENCE) throw new Error('Too slow: the turn may be of another one'); // it would leave an older list on top of a newer one
-    await storage(context, 'POST', 'now.json', bytes(JSON.stringify(now)), { 'Content-Type': 'application/json', 'Cache-Control': POINTER, 'x-upsert': 'true' });
+    await storage(context, 'POST', 'now.bin', await gzip(bytes(JSON.stringify(now))), { 'Content-Type': 'application/octet-stream', 'Cache-Control': POINTER, 'x-upsert': 'true' });
     const done = await store.rpc('tb2_publish_done', { mine: turn.turn, file: board, made: turn.at }); published++;
     for (const name of done?.old || []) await storage(context, 'DELETE', name).catch((error) => console.error(error)); // one more file there hurts nobody
     if (!done?.more) break;

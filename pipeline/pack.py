@@ -3,14 +3,14 @@
 index   what each picture answers to, the words and the colours. Another one every time something changes, some 0.8 MB
 looks   how the pictures and the ideas look, some 1.8 MB. It stays as it is while what is new fits in the index
 
-Both are gzip, named by their content and never change. `now.json` says which ones are in use, and which one has the list of the board: the server writes it
+Both are gzip, named by their content and never change. `now.bin` says which ones are in use, and which one has the list of the board: the server writes it
 (supabase/functions/board-v2/publish.mjs). The numbers of the looks are the very ones of the database (`Grid`), so that both put the pictures in the same order.
 """
 import gzip, hashlib, json, struct, time
 
 import numpy as np
 
-BUCKET, NOW, EXTRA = "search", "now.json", 400    # so many ideas and pictures out of `looks`, and it is made again
+BUCKET, NOW, EXTRA = "search", "now.bin", 400    # so many ideas and pictures out of `looks`, and it is made again
 YEAR = "max-age=31536000, immutable"
 
 
@@ -83,7 +83,7 @@ def pack(store, records, ideas, words):
 
 
 def publish(store, server, records, ideas, words, log=print):
-    """Leaves the files in the bucket, and only then says so: the database has `now.json` written again (tb2_files_set). Without a server it only counts."""
+    """Leaves the files in the bucket, and only then says so: the database has `now.bin` written again (tb2_files_set). Without a server it only counts."""
     files, now = pack(store, records, ideas, words); sent = dict(store.rows("select key,digest from sent where tab=?", BUCKET))
     new = {n: d for n, d in files.items() if n not in sent}
     log(f"search: {', '.join(f'{k} {len(files[n]) / 1e6:.2f} MB' for k, n in now.items())}; {len(new)} to send")
@@ -101,8 +101,8 @@ def publish(store, server, records, ideas, words, log=print):
 
 def near(store, server):
     """Asks for what a visit draws first, so that the CDN near the owner has it when he comes: what nobody has asked for there takes a second or two more.
-    `now.json` every time, that changes; the rest once a day."""
-    try: now = json.loads(server.public(BUCKET, NOW))
+    `now.bin` every time, that changes; the rest once a day."""
+    try: now = json.loads(gzip.decompress(server.public(BUCKET, NOW)))
     except Exception: return 0                                      # not there yet, or no connection
     first = [("thumbnails", f"w{w}/{x['h']}.webp") for w, some in ((320, now["items"] + now["words"]), (640, now["items"])) for x in some if x.get("l")]
     day = time.strftime("%F"); had = {k for k, in store.rows("select key from sent where tab='near' and digest=?", day)}; done = 0

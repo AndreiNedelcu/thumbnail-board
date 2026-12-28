@@ -15,7 +15,7 @@ const stand = {}; let now, list; if (files) { const { items } = await real('/boa
 /** For each file, thumbnails that weigh the same, already in this place of the CDN. */
 async function standIns(items) {
   const some = items.filter((x) => x.l).slice(100, 140).flatMap((x) => [`w320/${x.h}.webp`, `${x.h}.jpg`]).map((n) => `${REAL}/storage/v1/object/public/thumbnails/${n}`), sizes = []; for (const url of some) await fetch(url).then(async (r) => sizes.push({ url, size: (await r.arrayBuffer()).byteLength }), () => {});
-  const { index, looks, board } = now, weigh = { 'now.json': JSON.stringify(now).length, [board]: list.length }; for (const n of [index, looks]) weigh[n] = (await readFile(`${files}/${n}`)).length;
+  const { index, looks, board } = now, weigh = { 'now.bin': gzipSync(JSON.stringify(now)).length, [board]: list.length }; for (const n of [index, looks]) weigh[n] = (await readFile(`${files}/${n}`)).length;
   for (const [name, bytes] of Object.entries(weigh)) { let left = bytes; stand[name] = []; while (left > 5000) { const next = sizes.filter((x) => !Object.values(stand).flat().includes(x.url)).sort((a, b) => Math.abs(a.size - left) - Math.abs(b.size - left))[0]; stand[name].push(next.url); left -= next.size; } }
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -23,12 +23,12 @@ const server = createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname, name = path.match(/^\/files\/(.+)$/)?.[1];
   if (path === '/now') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ...now, items: undefined, words: undefined, busy: false, stars: [] })); }
   if (name) {
-    const body = name === 'now.json' ? Buffer.from(JSON.stringify(now)) : name === now.board ? list : await readFile(`${files}/${name}`).catch(() => null); res.writeHead(body ? 200 : 404, { 'Cache-Control': name === 'now.json' ? 'max-age=3600' : 'max-age=31536000, immutable' }); return res.end(body ?? '');
+    const body = name === 'now.bin' ? gzipSync(JSON.stringify(now)) : name === now.board ? list : await readFile(`${files}/${name}`).catch(() => null); res.writeHead(body ? 200 : 404, { 'Cache-Control': name === 'now.bin' ? 'max-age=3600' : 'max-age=31536000, immutable' }); return res.end(body ?? '');
   }
   const file = resolve(root, path === '/' ? 'index.html' : '.' + path); if (!file.startsWith(root) || !existsSync(file)) { res.writeHead(404); return res.end(); }
   let body = await readFile(file); const change = (from, to) => { const next = String(body).replace(from, to); if (next === String(body)) throw new Error(`${path} changed`); body = next; };
   if (files && /\/(quick|board)\.js$/.test(path)) change("PICTURES.replace(/thumbnails$/, 'search')", "'/files'"); if (files && path === '/web/board.js') change("read('/now')", "fetch('/now').then((r) => r.json())");
-  if (path === '/') { change("? '' :", `? '${REAL}' :`); if (files) change("TB2.host + '/storage/v1/object/public/search/now.json'", "'/files/now.json'"); }
+  if (path === '/') { change("? '' :", `? '${REAL}' :`); if (files) change("TB2.host + '/storage/v1/object/public/search/now.bin'", "'/files/now.bin'"); }
   res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream', 'Cache-Control': 'max-age=600' }); res.end(body); // as GitHub Pages
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r)); const url = `http://127.0.0.1:${server.address().port}/?ui=1`;

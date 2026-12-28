@@ -1,12 +1,12 @@
 -- The board as files behind the CDN: a visit does not wait for the database. `POST /publish` writes them (supabase/functions/board-v2/publish.mjs); here, how it knows
 -- that there is something to write, and which files are in use. It only adds: with this applied and nothing else deployed, the site that is up goes on working.
---   search/now.json      which files there are, the first 60 thumbnails and the words of the home
+--   search/now.bin      which files there are, the first 60 thumbnails and the words of the home
 --   search/<name>.bin    the whole list, as GET /board gives it but without the stars; and the two of the search (pipeline/pack.py)
 
 create table public.tb2_files (
   name text primary key,
   kind text not null check (kind in ('board', 'index', 'looks')),
-  left_at timestamptz                           -- null while it is in use. Then it stays a day, for a page that opens with an old now.json
+  left_at timestamptz                           -- null while it is in use. Then it stays a day, for a page that opens with an old now.bin
 );
 -- One row for each transaction that changed something the list shows. `taken`: the turn that is writing it.
 create table public.tb2_changes (tx bigint primary key, taken bigint);

@@ -44,7 +44,7 @@ function compose() {
 }
 
 // ---- Where the list comes from ----
-// From files behind the CDN (supabase/functions/board-v2/publish.mjs), so that no visit waits for the database: `now.json` has the first ones, and says which file
+// From files behind the CDN (supabase/functions/board-v2/publish.mjs), so that no visit waits for the database: `now.bin` has the first ones, and says which file
 // has them all. With them on the screen, one small answer of the database, /now: whether there is something newer, and the stars. Without the files, /board.
 /** The copy of the last visit, to paint without waiting for anybody. */
 export function remembered() {
@@ -57,10 +57,10 @@ function take(next) { const was = whole; list = next; whole = 'version' in next;
 
 export const unzip = (response) => new Response(response.body.pipeThrough(new DecompressionStream('gzip')));
 let pointing = null;
-/** What now.json says, asked for once a visit; index.html does it before this code is here. Null without it. */
+/** What now.bin says, asked for once a visit; index.html does it before this code is here. Null without it. */
 function pointer() {
   const sent = globalThis.TB2?.now; if (sent) globalThis.TB2.now = null;
-  return pointing ||= Promise.resolve(sent || fetch(`${FILES}/now.json`, { cache: 'no-cache' })).then((r) => (r?.ok && globalThis.DecompressionStream ? r.json() : null)).catch(() => null).then((now) => (now?.board ? now : (pointing = null)));
+  return pointing ||= Promise.resolve(sent || fetch(`${FILES}/now.bin`, { cache: 'no-cache' })).then((r) => (r?.ok && globalThis.DecompressionStream ? unzip(r).json() : null)).catch(() => null).then((now) => (now?.board ? now : (pointing = null)));
 }
 /** The list of that file, when it is not the one here. An older one is left: the CDN takes up to a minute to know of the last. */
 async function newer({ board: name, at }) {
