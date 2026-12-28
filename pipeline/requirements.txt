@@ -1,0 +1,14 @@
+# Python 3.12 on Apple silicon. Only needed when there is something to process: an idle run is standard library only.
+numpy==2.5.5
+pillow==13.0.0
+scipy==1.18.1
+scikit-image==0.26.0
+scikit-learn==1.10.0
+torch==2.16.0
+torchvision==0.29.2
+transformers==5.27.1
+open_clip_torch==4.3.0
+safetensors
+huggingface_hub
+pyobjc-framework-Vision==13.1
+pyobjc-framework-Quartz==13.1

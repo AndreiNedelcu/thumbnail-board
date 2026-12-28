@@ -1,0 +1,20 @@
+{
+  "fold": [
+    ["Flecha ROJA", "flecha roja"],
+    ["¿Qué pasó, niño?", "que paso nino"],
+    ["l’été de l'hiver", "lete de lhiver"],
+    ["Man's world: it’s $1,000!", "man world it $1 000"],
+    ["  C++ & C#  100% ", "c++ c# 100%"],
+    ["Ilustración—vectorial/plana", "ilustracion vectorial plana"],
+    ["日本 TOKYO", "tokyo"],
+    ["", ""]
+  ],
+  "read": [
+    ["flechas rojas", ["arrow", "red"]],
+    ["red arrows", ["red", "arrow"]],
+    ["captura de pantalla de una app", ["screenshot", "interface"]],
+    ["Antes y después", ["before and after"]],
+    ["la miniatura", []],
+    ["mujer sorprendida", ["woman", "surprise"]]
+  ]
+}

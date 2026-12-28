@@ -1,0 +1,26 @@
+# The pipeline
+
+Works out, on the Mac, what the site needs to search and to find similar thumbnails, and sends it to the `tb2_` tables. The site then answers alone, with the Mac off and no model online.
+
+```
+picture ─┬─ measure.py   Apple Vision (text, faces) and the CIELAB palette
+         ├─ vectors.py   SigLIP2 (what), CSD (style), DINOv2 (composition)
+         └─ fichas.py    the record, by Haiku through Claude Code (record.py)
+              ↓ store.py: one SQLite file, .local/pipeline/pipeline.db, by content of the picture
+words.py + ideas.txt + lexicon.json   what each picture answers to
+similar.py                            the similar lists
+index.py → upload.py                  the rows of the database, only the ones that changed
+```
+
+| Command (from the repository) | What it does |
+| --- | --- |
+| `python pipeline/run.py` | asks the database what is missing and does only that; ends at once when there is nothing |
+| `python pipeline/run.py --all` | checks the whole board: first load, or after changing `words.py`, `ideas.txt` or `similar.py` |
+| `python pipeline/upload.py --dry-run [--out folder]` | says what it would send, and writes it |
+| `node pipeline/local-db.mjs folder "flecha roja"` | the real search on this Mac, with what `--out` wrote |
+| `python pipeline/lexicon.py build` | gives an idea to the words of the board that have none (Haiku) and rewrites `lexicon.json` |
+| `python -m unittest pipeline/test_pipeline.py` · `npm test` | the tests |
+
+`run.py` and `upload.py` read `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the environment. `tick.sh` runs `run.py` from launchd (`com.thumbnailboard.pipeline.plist.template`).
+
+**To correct a search**: a word that means the same goes in its line of `ideas.txt`; then `run.py --all`.
