@@ -18,13 +18,12 @@ window.TB = (() => {
     return (D = d);
   }
   const get = (id) => by.get(id);
-  const src = (id) => `${BASE}img/${id}.webp`;
-  const bigs = new Map();
-  async function big(id) { // the 1280 copy, where there is one
-    const n = D.big[id]; if (n === undefined) return null;
-    if (!bigs.has(n)) bigs.set(n, fetch(`${BASE}img/big-${n}.json`).then((r) => r.json()).catch(() => ({})));
-    return (await bigs.get(n))[id];
-  }
+  // the pictures travel in packs, small ones and the 1280 copies, because the page they are published in takes few files
+  const packs = new Map(), here = new Map();
+  const pack = (name) => { if (!packs.has(name)) packs.set(name, fetch(`${BASE}img/${name}.json`).then((r) => r.json()).then((p) => { if (name[0] === 's') for (const i in p) here.set(i, p[i]); return p; }).catch(() => ({}))); return packs.get(name); };
+  const small = async (id) => here.get(id) || (await pack(`small-${D.small[id]}`))[id];
+  const big = async (id) => (D.big[id] === undefined ? null : (await pack(`big-${D.big[id]}`))[id]); // where there is one
+  const fill = (img, id) => { const u = here.get(id); if (u) img.src = u; else small(id).then((u) => { if (u && !img.getAttribute('src')) img.src = u; }); };
 
   // ---------- search: Spanish or English, words on the picture, things in it, colours ----------
   const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -83,11 +82,11 @@ window.TB = (() => {
     e.append(...kids.flat(9).filter((k) => k !== null && k !== undefined && k !== false)); return e;
   }
   const btn = (name, label, fn, cls = '') => h('button.ib' + cls, { type: 'button', 'aria-label': label, title: label, html: icon(name), onclick: fn });
-  function pic(id, eager) {
-    const x = get(id), i = h('img', { alt: x.t, src: src(id), decoding: 'async', loading: eager ? 'eager' : 'lazy', draggable: 'false' }); 
-    if (!i.complete) { i.classList.add('wait'); i.addEventListener('load', () => i.classList.remove('wait'), { once: true }); } return i;
+  function pic(id, late) { // late: whoever asks for it fills it when it comes into sight
+    const i = h('img', { alt: get(id).t, decoding: 'async', draggable: 'false' }); if (late) i.dataset.late = id; else fill(i, id);
+    if (late || !i.getAttribute('src') || !i.complete) { i.classList.add('wait'); i.addEventListener('load', () => i.classList.remove('wait'), { once: true }); } return i;
   }
-  function large(id) { const i = pic(id, true); big(id).then((b) => { if (!b) return; const n = new Image(); n.src = b; n.decode().then(() => { i.src = b; }, () => {}); }); return i; }
+  function large(id) { const i = pic(id); big(id).then((b) => { if (!b) return; const n = new Image(); n.src = b; n.decode().then(() => { i.src = b; }, () => {}); }); return i; }
 
   // ---------- the look: Reel Studio's values, by name ----------
   const CSS = `
@@ -174,12 +173,12 @@ h1,h2,h3,p,dl,dd,dt{margin:0;font:inherit}img{display:block;-webkit-user-drag:no
     toggle(id) { this.saved.has(id) ? this.saved.delete(id) : this.saved.add(id); for (const b of this.app.querySelectorAll(`[data-save="${CSS_escape(id)}"]`)) { b.classList.toggle('on', this.saved.has(id)); b.setAttribute('aria-pressed', this.saved.has(id)); } this.changed?.(id); }
     remove(id) { this.gone.add(id); const s = this.s; if (s.one === id || s.trail.at(-1) === id) this.back(); else this.draw(true); this.say('Deleted', () => { this.gone.delete(id); this.s = s; this.draw(true); }); }
     say(text, undo) { this.$('.toast')?.remove(); clearTimeout(this.saying); const t = h('.toast.glass', { role: 'status' }, text, h('button.b', { type: 'button', onclick: () => { t.remove(); undo(); } }, 'Undo')); if (!undo) { t.lastChild.remove(); t.style.paddingRight = '16px'; } this.app.append(t); this.saying = setTimeout(() => t.remove(), 5000); }
-    async copy(id) { try { const c = h('canvas'), i = new Image(); i.src = (await big(id)) || src(id); await i.decode(); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Promise((r) => c.toBlob(r, 'image/png')) })]); this.say('Copied'); } catch { this.say('Not copied'); } }
+    async copy(id) { try { const c = h('canvas'), i = new Image(); i.src = (await big(id)) || (await small(id)); await i.decode(); c.width = i.naturalWidth; c.height = i.naturalHeight; c.getContext('2d').drawImage(i, 0, 0); await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Promise((r) => c.toBlob(r, 'image/png')) })]); this.say('Copied'); } catch { this.say('Not copied'); } }
     solo(id) { const was = this.$('.solo'); if (!was) this.kept = this.shadowRoot.activeElement; const box = h('.solo', { role: 'dialog', 'aria-label': get(id).t, tabindex: '-1', onclick: () => this.shut() }, large(id)); was?.remove(); this.app.append(box); box.focus({ preventScroll: true }); }
     shut() { this.$('.solo')?.remove(); if (this.kept?.isConnected) this.kept.focus({ preventScroll: true, focusVisible: true }); this.kept = null; } // back to where the keyboard was
     wait(ms = 900) { this.app.classList.add('hold'); clearTimeout(this.waiting); if (ms) this.waiting = setTimeout(() => this.app.classList.remove('hold'), ms); }
     // the pieces a screen is made of
-    tile(id, open, extra) { const x = get(id); return h('.t', { 'data-id': id, style: `background:#${x.k}` }, pic(id), h('button.open', { type: 'button', 'aria-label': x.t, onclick: (e) => open(id, e) }), x.ab && h('span.ab', {}, x.ab), extra === undefined ? this.keeper(id) : extra); }
+    tile(id, open, extra) { const x = get(id); return h('.t', { 'data-id': id, style: `background:#${x.k}` }, pic(id, this.late), h('button.open', { type: 'button', 'aria-label': x.t, onclick: (e) => open(id, e) }), x.ab && h('span.ab', {}, x.ab), extra === undefined ? this.keeper(id) : extra); }
     outlier(id) { const o = get(id).o; return o && h(`span.x${o < 1.2 ? '.low' : ''}`, {}, `${o < 10 ? o.toFixed(1) : Math.round(o)}×`); }
     shuffle() { const a = D.items; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } this.home(); }
     keeper(id, cls = '.keep') { const b = btn('save', 'Save', (e) => { e.stopPropagation(); this.toggle(id); }, cls); b.dataset.save = id; b.classList.toggle('on', this.saved.has(id)); b.setAttribute('aria-pressed', this.saved.has(id)); return b; }
@@ -193,7 +192,7 @@ h1,h2,h3,p,dl,dd,dt{margin:0;font:inherit}img{display:block;-webkit-user-drag:no
     facts(id) {
       const r = get(id).r; if (!r) return []; const say = (v) => (Array.isArray(v) ? v.join(', ') : v || '').replace(/_/g, ' '), cap = (s) => s && s[0].toUpperCase() + s.slice(1);
       const row = (k, v) => v && v.length ? [h('dt', {}, k), h('dd', {}, cap(say(v)))] : [];
-      return [h('dl.facts', { 'aria-label': 'Seen' }, row('Text', r.text.join(' / ')), row('People', r.people), row('Objects', r.objects), row('Background', r.background), row('Layout', r.layout), row('Marks', r.marks)), h('dl.facts', { 'aria-label': 'Read' }, row('Idea', r.idea), row('Style', r.style), row('Mood', r.mood))];
+      return [h('dl.facts', { 'aria-label': 'Seen' }, row('Text', r.text.filter((t) => /[\p{L}\p{N}]/u.test(t)).join(' / ')), row('People', r.people), row('Objects', r.objects), row('Background', r.background), row('Layout', r.layout), row('Marks', r.marks)), h('dl.facts', { 'aria-label': 'Read' }, row('Idea', r.idea), row('Style', r.style), row('Mood', r.mood))];
     }
     head(id) { const x = get(id); return h('div', {}, h('h2', {}, x.t), h('.by', {}, h('button', { type: 'button', onclick: () => this.go({ q: x.c, trail: [], one: null, view: 'board' }, true) }, x.c), h('span', {}, x.n && `${x.n} views`))); }
     record(id, open, more) { return h('section.rec', {}, this.head(id), this.acts(id, more), this.palette(id), this.variants(id, open), this.tags(id), this.facts(id)); }
@@ -221,11 +220,11 @@ h1,h2,h3,p,dl,dd,dt{margin:0;font:inherit}img{display:block;-webkit-user-drag:no
     get dirty() { const s = this.s; return s.q || s.trail.length || s.one || s.saved || s.view !== 'board'; }
     // the states of the page to choose from
     async show(name) {
-      await this.#ready; this.$('.solo')?.remove(); this.$('.toast')?.remove(); this.app.classList.remove('hold'); this.close?.(); this.past = []; this.s = { view: 'board', q: '', trail: [], one: null, saved: false }; this.goTo?.(0); const A = D.items.find((x) => x.t.includes('shy')  || x.w.includes('shy behaviors'))?.id || D.items[0].id;
+      await this.#ready; this.$('.solo')?.remove(); this.$('.toast')?.remove(); this.app.classList.remove('hold'); this.close?.(); this.past = []; this.s = { view: 'board', q: '', trail: [], one: null, saved: false }; this.goTo?.(0); const A = (D.items.find((x) => x.r && x.t.includes('Shy')) || D.items.find((x) => x.r && x.t.startsWith('Famous Rapper')) || D.items[0]).id;
       const to = { board: () => this.draw(), search: () => { this.draw(); this.ask(); }, results: () => this.go({ q: 'red' }, true), similar: () => this.pick(A), one: () => { this.pick(A); this.look?.(A); }, test: () => { this.pick('plN7JMbadRg.1'); this.look?.('plN7JMbadRg.1'); }, inbox: () => this.go({ view: 'inbox' }, true), saved: () => this.go({ saved: true }, true), empty: () => this.go({ q: 'submarine' }, true), loading: () => { this.draw(); this.wait(0); } }; (to[name] || to.board)();
     }
   }
   const CSS_escape = (s) => CSS_native.escape(s), CSS_native = window.CSS;
   addEventListener('keydown', (e) => { const inside = active?.isConnected && active.offsetParent !== null, t = e.composedPath()[0]; if (!inside || (t.matches?.('input,textarea,select') && !active.shadowRoot.contains(t))) return; if (active.key(e)) e.preventDefault(); });
-  return { App, load, lab, get, h, btn, pic, large, icon, search, words, src, COLOURS, nameOf, get data() { return D; }, set active(a) { active = a; } };
+  return { App, load, lab, get, h, btn, pic, large, icon, search, words, small, fill, COLOURS, nameOf, get data() { return D; }, set active(a) { active = a; } };
 })();

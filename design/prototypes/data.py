@@ -95,8 +95,12 @@ def webp(im, width, q):
         h2 = round(im.width * 9 / 16); y = (im.height - h2) // 2; im = im.crop((0, y, im.width, y + h2)); h = round(width * 9 / 16)
     if im.width > width: im = im.resize((width, h), Image.LANCZOS)
     b = io.BytesIO(); im.save(b, 'WEBP', quality=q, method=5); return b.getvalue()
-def small(job):
-    name, im = job; open(f'{HERE}/img/{name}.webp', 'wb').write(webp(im, 640, 80))
+def uri(b): return 'data:image/webp;base64,' + base64.b64encode(b).decode()
+def packs(name, pics, each):
+    """The page they are published in takes few files, so the pictures travel several to a file."""
+    keys = list(pics)
+    for n in range(0, len(keys), each): json.dump({i: pics[i] for i in keys[n:n + each]}, open(f'{HERE}/img/{name}-{n // each}.json', 'w'))
+    json.dump({i: n // each for n, i in enumerate(keys)}, open(f'{HERE}/img/{name}.json', 'w'))
 def picture(i): return Image.open(f"{LOCAL}/asset-backup/images/{V[i]['data']['imageHash']}.jpg")
 
 
@@ -107,12 +111,11 @@ def main():
     for x in box: x['sim'] = [ids[j] for j in similar(ix[x['id']], chosen, 24)]; x['o'] = round(V[x['id']]['data'].get('outlierScore', 0), 1)
     if '--records' not in sys.argv:
         os.makedirs(f'{HERE}/img', exist_ok=True)
-        with ThreadPoolExecutor(6) as ex: list(ex.map(lambda i: small((i, picture(i))), pick + inbox))
-        order = list(dict.fromkeys([i for i in pick[:60]] + saved + [j for i in pick[:12] for j in next(x for x in items if x['id'] == i)['sim'][:8]] + inbox[:10] + pick))[:BIG]
-        with ThreadPoolExecutor(6) as ex: big = dict(zip(order, ex.map(lambda i: 'data:image/webp;base64,' + base64.b64encode(webp(picture(i), 1280, 82)).decode(), order)))
-        for n in range(0, len(order), 5): json.dump({i: big[i] for i in order[n:n + 5]}, open(f'{HERE}/img/big-{n // 5}.json', 'w'))
-        json.dump({i: n // 5 for n, i in enumerate(order)}, open(f'{HERE}/img/big.json', 'w'))
-    tests = ab(); json.dump({'items': items, 'inbox': box, 'tests': tests, 'big': load(f'{HERE}/img/big.json')}, open(f'{HERE}/data.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+        tests = [v for t in ab().values() for v in t['v']]; order = pick[:9] + tests + pick[9:] + inbox
+        with ThreadPoolExecutor(6) as ex: packs('small', dict(zip(order, ex.map(lambda i: uri(open(f'{HERE}/img/{i}.webp', 'rb').read() if i in tests else webp(picture(i), 640, 80)), order))), 24)
+        order = list(dict.fromkeys(['uXJtfSNdEDM'] + [i for i in pick[:60]] + saved + [j for i in pick[:12] for j in next(x for x in items if x['id'] == i)['sim'][:8]] + inbox[:10] + pick))[:BIG]
+        with ThreadPoolExecutor(6) as ex: packs('big', dict(zip(order, ex.map(lambda i: uri(webp(picture(i), 1280, 82)), order))), 5)
+    tests = ab(); json.dump({'items': items, 'inbox': box, 'tests': tests, 'small': load(f'{HERE}/img/small.json'), 'big': load(f'{HERE}/img/big.json')}, open(f'{HERE}/data.json', 'w'), ensure_ascii=False, separators=(',', ':'))
     print(len(items), 'board', sum(bool(x['r']) for x in items), 'with a record', len(box), 'inbox', {k: len(v) for k, v in tests.items()}, os.path.getsize(f'{HERE}/data.json') // 1024, 'KB')
 
 
@@ -128,7 +131,7 @@ def ab():
                 for u in sorted((u for k, us in found.items() if k.endswith(f'hq720_custom_{n}') for u in us), key=len, reverse=True):
                     try: im = Image.open(io.BytesIO(urlopen(Request(u, headers={'User-Agent': 'Mozilla/5.0'}), timeout=15).read()))
                     except Exception: continue
-                    if im.width >= 600: small((name, im)); break
+                    if im.width >= 600: open(path, 'wb').write(webp(im, 640, 80)); break
             if os.path.exists(path): out[i].append(name)
         d = V[i]['data']; out[i] = {'t': d.get('title', ''), 'c': d.get('channel', ''), 'n': views(d), 'v': out[i]}
     return {k: v for k, v in out.items() if len(v['v']) > 1}
