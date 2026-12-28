@@ -7,6 +7,7 @@ from skimage.color import lab2rgb
 
 import lexicon
 from filters import picks
+from pack import Grid
 from words import COLOURS, QUALITY, SEEN, Lexicon, evidence, fold, pair
 
 SIZE = 256                                      # of 1152: the directions in which the board's own pictures differ most
@@ -18,7 +19,8 @@ def hexes(palette):
 
 
 def numbers(v): return "[" + ",".join(f"{x:.4f}" for x in v) + "]"
-def vector(v): return numbers(v / np.linalg.norm(v))
+def exact(v): return "[" + ",".join(f"{x:.5g}" for x in v) + "]"      # enough for a half-precision number to come back the same
+def unit(v): return v / np.linalg.norm(v, axis=-1, keepdims=True)
 
 
 def looks(store, hashes):
@@ -59,9 +61,6 @@ def build(store, ready, designs, load, log=print):
     for e in keys.values():                                          # a pair of one single picture says no more than its two ideas
         for k in [k for k in e if "+" in k and k[0] not in '"@' and used[k] < 2]: del e[k]
     X = looks(store, [i["hash"] for i, _, _ in ready])
-    records = [{"id": i["id"], "hash": i["hash"], "about": (i["title"] or "") + "\n" + (i["channel"] or ""), "record": r, "palette": hexes(m["palette"]), "look": vector(X[n]), "design": numbers(designs[i["id"]]),
-                "keys": {**keys[i["id"]], **dict.fromkeys(sorted("=" + p for p in picks(m, r, keys[i["id"]], lex)), 1)}}
-               for n, (i, m, r) in enumerate(ready)]
 
     book = phrasebook(ready, lex); texts = {}
     for k in used:
@@ -73,7 +72,11 @@ def build(store, ready, designs, load, log=print):
     V = text_looks(store, {t for ts in texts.values() for t in ts}, load)
     centre = store.kept("centre", lambda: np.mean([V[t] for ts in texts.values() for t in ts], 0))
     target = {k: np.mean([V[t] for t in ts], 0) - centre for k, ts in texts.items()}
-    ideas = {k: {"idea": k, "look": vector(v), "label": None, "rank": None, "shown": None} for k, v in target.items()}
+    A = unit(np.stack(list(target.values()))); grid = Grid(store, unit(X), A); seen, wanted = grid.pictures(unit(X)), grid.ideas(A)
+    records = [{"id": i["id"], "hash": i["hash"], "about": (i["title"] or "") + "\n" + (i["channel"] or ""), "record": r, "palette": hexes(m["palette"]), "look": exact(seen[n]), "design": numbers(designs[i["id"]]),
+                "keys": {**keys[i["id"]], **dict.fromkeys(sorted("=" + p for p in picks(m, r, keys[i["id"]], lex)), 1)}}
+               for n, (i, m, r) in enumerate(ready)]
+    ideas = {k: {"idea": k, "look": exact(v), "label": None, "rank": None, "shown": None} for k, v in zip(target, wanted)}
     offered = offers(keys, ready, lex, ideas)
     for n, ((k, label), shown) in enumerate(zip(offered, best([k for k, _ in offered], ready, keys, X, target))): ideas[k].update(label=label, rank=n, shown=shown)
     words = [{"word": w, "idea": k, "seen": k in SEEN, "kind": "quality" if k in QUALITY else "thing" if k in lex.core else None} for w, k in lex.words.items() if k in used or k == "" or k in lex.core]

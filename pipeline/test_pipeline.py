@@ -1,11 +1,11 @@
 """python -m unittest pipeline/test_pipeline.py (from the repository, with pipeline/requirements.txt installed). No model, no network."""
-import json, sys, tempfile, unittest
+import gzip, json, sys, tempfile, unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE))
 import numpy as np
 
-import filters, lexicon, similar, upload, words
+import example, filters, lexicon, pack, similar, upload, words
 from store import Store
 
 CASES = json.load(open(HERE / "cases.json"))
@@ -102,7 +102,41 @@ class Upload(unittest.TestCase):
             self.assertEqual(upload.send(s, {"tb2_words": rows}, None, quiet), 3)
             self.assertEqual(upload.send(s, {"tb2_words": rows}, Fake(), quiet), 3)
             self.assertEqual(upload.send(s, {"tb2_words": rows}, Fake(), quiet), 0)
+            self.assertTrue(s.finished()); s.begun()
+            self.assertFalse(Store(f).finished(), "a cut is seen by the next run"); s.finished(True); self.assertTrue(s.finished())
             rows[0]["idea"] = "z"; g = Fake(); self.assertEqual(upload.send(s, {"tb2_words": rows[:2]}, g, quiet), 2); self.assertEqual(g.got, [("tb2_words", 1), ("tb2_words", ["c"])])
+
+
+class Pack(unittest.TestCase):
+    """What the page searches in. That it says what the database says is tried in tests/v2-search-page.test.mjs, over pipeline/example.py."""
+    def test_the_files_change_only_when_something_does(self):
+        with tempfile.TemporaryDirectory() as f:
+            s = Store(f); _, records, ideas, known = example.rows(s); files, now = pack.pack(s, records, ideas, known); self.assertEqual(set(files), set(now.values()))
+            self.assertEqual(pack.pack(s, records, ideas, known)[1], now)
+            more = [*records, {**records[0], "id": "another0001", "hash": "f" * 64, "look": records[1]["look"]}]; again = pack.pack(s, more, ideas, known)[1]
+            self.assertEqual(again["looks"], now["looks"], "one more goes in the small file"); self.assertNotEqual(again["index"], now["index"])
+            limit, pack.EXTRA = pack.EXTRA, 0
+            try: self.assertNotEqual(pack.pack(s, more, ideas, known)[1]["looks"], now["looks"], "and when there are many, in the other")
+            finally: pack.EXTRA = limit
+
+    def test_a_look_is_the_same_number_in_the_database(self):
+        with tempfile.TemporaryDirectory() as f:
+            s = Store(f); _, records, ideas, _ = example.rows(s); grid = pack.Grid(s)
+            for kind, rows in (("pictures", records), ("ideas", ideas)):
+                said = np.array([json.loads(r["look"]) for r in rows]); self.assertTrue((np.float16(said) == grid.levels(kind, rows) * grid.steps[kind]).all())
+
+    def test_first_the_files_and_then_the_word_that_they_are_there(self):
+        class Fake:
+            def __init__(s): s.kept, s.did, s.list = {}, [], [{"id": "a"}]
+            def file(s, bucket, name, data, type, cache): s.kept[name] = data; s.did.append((name, cache))
+            def public(s, bucket, name): return s.kept[name]
+            def erase(s, bucket, name): del s.kept[name]
+            def rpc(s, name): return s.list
+        with tempfile.TemporaryDirectory() as f:
+            s, server, quiet = Store(f), Fake(), lambda *a: None; _, records, ideas, known = example.rows(s); send = lambda some: pack.publish(s, server, some, ideas, known, quiet)
+            self.assertEqual(send(records), 3); self.assertEqual([c for _, c in server.did], [pack.YEAR] * 3 + ["no-cache"]); self.assertEqual(server.did[-1][0], "now.json"); self.assertEqual(send(records), 0); self.assertEqual(len(server.did), 4)
+            for n in range(6): records[n]["palette"] = records[n + 9]["palette"]; self.assertEqual(send(records), 1)
+            now = json.loads(server.kept["now.json"]); self.assertIn(now["index"], server.kept); self.assertIn(now["looks"], server.kept); self.assertEqual(json.loads(gzip.decompress(server.kept[now["board"]])), server.list); self.assertEqual(len(server.kept), 8, "now.json, the three in use and four before")
 
 
 class Kept(unittest.TestCase):

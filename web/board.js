@@ -3,6 +3,15 @@ import { get, read, mine, local } from './api.js';
 import { params } from './steps.js';
 import { openTones } from './tones.js';
 
+// The search answers here, in some milliseconds, as soon as its files have come (web/search/quick.js): after the first thumbnails, and with nothing of it before them.
+let finder = null, bringing = null, tried = null, arrived, lent; const soon = new Promise((done) => { arrived = done; }), loan = new Promise((done) => { lent = done; });
+function bring() {
+  bringing ||= import('./search/quick.js').then((m) => { m.tell({ arrived() { finder = m; arrived(); }, waiting: () => !whole, lend }); return m; });
+  tried = bringing.then((m) => { m.board(items); return m.refresh(); }).catch(() => { if (!finder) bringing = null; });
+}
+/** The list as the Mac left it, behind the first ones: on the first visit, the one of the server takes some seconds and a search needs all of them. */
+function lend(list) { if (whole) return; const here = new Set(items.map((x) => x.id)); take([...items, ...list.filter((x) => !here.has(x.id))]); whole = true; keep(); lent(); }
+
 const CACHE = 'tb2-board', WORDS = 'tb2-suggest', ASKED = 'tb2-asked';
 let items = [], by = new Map(), tests = new Map(), version = null;
 export let edition = 0; // one more each time the list is another
@@ -25,6 +34,7 @@ function take(list) {
     const ids = group.sort((a, b) => !!a.v - !!b.v).map((x) => x.id);
     ids.forEach((id, n) => tests.set(id, { letter: String.fromCharCode(65 + n), all: ids }));
   }
+  finder ? finder.board(items) : bringing?.then((m) => m.board(items), () => {});
 }
 
 /** The copy of the last visit, to paint without waiting for anybody. */
@@ -41,9 +51,9 @@ function keep(same) { // he changed something here: the copy follows, and stops 
 
 let coming = null;
 /** Asks for the board. `early` hears that the first ones are here, when the rest is still coming. True when something changed. */
-export function load(early) { return coming ||= ask(early).finally(() => { coming = null; }); }
+export function load(early) { bring(); return coming ||= ask(early).finally(() => { coming = null; }); }
 /** For what needs all of them: a search, a shuffle, the saved ones. */
-export const complete = () => (whole ? Promise.resolve() : load());
+export const complete = () => (whole ? Promise.resolve() : Promise.race([load(), loan]));
 async function ask(early) {
   const { top, board: sent } = globalThis.TB2 || {}, since = sent ? 0 : performance.now(); if (sent) globalThis.TB2.top = globalThis.TB2.board = null; // the ones index.html asked for
   if (early) top?.then((r) => (r?.ok ? r.json() : null)).then((first) => { if (first?.items.length && !whole) { take(first.items); early(); } }).catch(() => {}); // without them, the whole list
@@ -64,22 +74,31 @@ function once(path) {
   }
   return asked.get(path);
 }
-const path = { similar: (id) => `/similar?id=${id}`, item: (id) => `/item?id=${id}`, search: (q, like) => `/search?q=${encodeURIComponent(q)}${like ? `&like=${like}` : ''}` };
+const path = { similar: (id) => `/similar?id=${id}`, item: (id) => `/item?id=${id}` };
 export const item = (id) => once(path.item(id));
 export const similar = (id) => once(path.similar(id));
-export const search = (q, like) => once(path.search(q, like));
-let tones = null; // the colours of the whole board, once he goes for one: the wall follows his finger without asking for each step
-export const colours = () => (tones ? Promise.resolve() : once('/palettes').then(({ items: all }) => { if (all.length) tones = openTones(all); }));
-export const quick = () => !!tones;
-const here = (value) => Object.assign(Promise.resolve(value), { value });
+const here = (value) => Object.assign(Promise.resolve(value), { value }), waited = new Map();
+/** /search or /filters: from here when it can be. While the files are on their way, whoever says it first, this page or the server. */
+function find(kind, p) {
+  const to = `/${kind}?${p}`; if (waited.has(to)) return waited.get(to); // the ones who wait for it find the same promise
+  const mine = finder?.answer(kind, p); if (mine) return here(mine);
+  const theirs = once(to); if (finder || 'value' in theirs) return theirs;
+  bringing?.then((m) => m.hurry(), () => {});
+  const first = Promise.any([theirs, Promise.race([soon, tried]).then(() => finder?.answer(kind, p) ?? theirs)]).catch((error) => { throw error.errors[0]; });
+  waited.set(to, first); first.then((value) => { first.value = value; }, () => {}).finally(() => setTimeout(() => waited.delete(to))); return first;
+}
+export const search = (q, like) => find('search', new URLSearchParams(like ? { q, like } : { q }));
+let tones = null; // the colours of the whole board, if he goes for one before the search is here: the wall follows his finger without asking for each step
+export const colours = () => (tones || finder ? Promise.resolve() : Promise.race([soon, once('/palettes').then(({ items: all }) => { if (all.length) tones = openTones(all); })]));
+export const quick = () => !!(finder || tones);
 /** With filters. The stars are here already (web/app.js looks at them). Null when there is nothing to ask. `live`: he is still choosing the colour. */
 export function pick(q, f, live) {
   const ask = params({ ...f, stars: 0 }), rest = params({ ...f, stars: 0, colour: '' }); if (q) { ask.set('q', q); rest.set('q', q); } if (!String(ask)) return null;
-  if (f.colour && tones && (!q || live)) { const among = String(rest) && once(`/search?${rest}`); if (!among) return here({ ids: tones([f.colour]) }); if (among.value) return here({ ids: tones([f.colour], new Set(among.value.ids)) }); }
-  return once(`/search?${ask}`);
+  if (!finder && f.colour && tones && (!q || live)) { const among = String(rest) && once(`/search?${rest}`); if (!among) return here({ ids: tones([f.colour]) }); if (among.value) return here({ ids: tones([f.colour], new Set(among.value.ids)) }); }
+  return find('search', ask);
 }
 /** What can be picked, and how many of what is left have it. */
-export function offers(q, f) { const p = params(f || {}); if (q) p.set('q', q); return once(`/filters?${p}`); }
+export function offers(q, f) { const p = params(f || {}); if (q) p.set('q', q); return find('filters', p); }
 export const known = (promise) => promise.value; // the answer when it is already here
 export function ahead(id) { similar(id).catch(() => {}); item(id).catch(() => {}); } // he is about to open it
 
@@ -96,16 +115,16 @@ const saving = new Map(), sure = new Map(); // what is on its way, and what the 
 /** At once here; the server hears it in order, one call at a time for each thumbnail and thing. */
 function put(id, field, value, path, body) {
   const x = by.get(id), key = `${id} ${field}`; if (!x) return Promise.resolve(); if (!sure.has(key)) sure.set(key, x[field]);
-  const his = { id, field, value, until: Infinity }; chosen.set(key, his); set(x, field, value); keep();
+  const his = { id, field, value, until: Infinity }; chosen.set(key, his); set(x, field, value); keep(); finder?.rated();
   const next = (saving.get(key) || Promise.resolve()).catch(() => {}).then(() => mine(path, body)), last = () => saving.get(key) === next;
   saving.set(key, next); next.then(() => { his.until = performance.now(); sure.set(key, value); if (last()) sure.delete(key); }, () => { if (chosen.get(key) === his) chosen.delete(key); });
   return next.catch((error) => { if (last()) { const now = by.get(id); if (now) set(now, field, sure.get(key)); sure.delete(key); keep(); } throw error; });
 }
 export const save = (id, saved) => put(id, 's', saved ? 1 : 0, '/save', { id, saved });
-export const rate = (id, n) => put(id, 'r', n, '/rate', { id, stars: n }).finally(() => { for (const k of asked.keys()) if (k.startsWith('/filters')) asked.delete(k); }); // the counts are others
+export const rate = (id, n) => put(id, 'r', n, '/rate', { id, stars: n }).finally(() => { finder?.rated(); for (const k of asked.keys()) if (k.startsWith('/filters')) asked.delete(k); }); // the counts are others
 export async function tag(id, tags) {
-  const known = (await item(id)), before = known.tags; known.tags = tags;
-  try { await mine('/tags', { id, tags }); } catch (error) { known.tags = before; throw error; }
+  const known = (await item(id)), before = known.tags; known.tags = tags; finder?.tag(id, tags);
+  try { await mine('/tags', { id, tags }); } catch (error) { known.tags = before; finder?.tag(id, before); throw error; }
 }
 /** Takes it off the board here and gives back how to put it where it was. */
 export function takeOut(id) {

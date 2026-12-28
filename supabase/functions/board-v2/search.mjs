@@ -2,7 +2,7 @@
 // The database works each answer out in one call (202612280002_v2_search.sql, 202612290001_v2_filters.sql); no model is needed online.
 import { Problem } from './router.mjs';
 
-/** What the filters offer, in the order they are shown: what is sent back, and how it is written. The rule of each one is in pipeline/filters.py. */
+/** What the filters offer, in the order they are shown: what is sent back, and how it is written. The rule of each one is in pipeline/filters.py, and web/search/search.js has them too. */
 export const OFFER = {
   people: { none: 'Nobody', one: 'One person', several: 'Several', 'large-face': 'Large face' },
   text: { none: 'No text', few: '1–3 words', some: '4–6 words', many: '7+ words' },
@@ -13,7 +13,7 @@ export const OFFER = {
 };
 /** The 106 tags there were before v2, nearly all by the old tagger. They stay on their thumbnails and can be asked for by name, but the words above
  *  say the same and find more, so they are not offered. Any other tag is one he wrote himself. */
-const OLD = new Set(Object.entries({
+export const OLD = new Set(Object.entries({
   backdrop: 'blurry dark light',
   callout: 'magnifier',
   camera: 'aerial-shot back-shot close-up full-shot medium-shot overhead-shot unusual',
@@ -106,6 +106,9 @@ export const routes = {
 
   // [[id, 'rrggbbsss…']], the share in thousandths, in hexadecimal: to follow the bar of colours in the browser.
   'GET /palettes': async ({ store }) => { try { return { items: await store.rpc('tb2_palettes', {}) }; } catch (error) { if (missing(error)) return { items: [] }; throw error; } },
+
+  // [[id, [tag, …]]]: the tags put by hand, for the search in the page. The rest of what it needs is in the files of pipeline/pack.py.
+  'GET /tags': async ({ store }) => { try { return { items: await store.rpc('tb2_tags', {}) }; } catch (error) { if (missing(error)) throw new Problem(503, 'Not ready yet'); throw error; } },
 
   'POST /rate': rate,
 
