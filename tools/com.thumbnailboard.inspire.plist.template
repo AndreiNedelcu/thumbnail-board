@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The one that waits for the scripts (tools/v2-inspire.py). Replace __REPO__ and __HOME__, save as ~/Library/LaunchAgents/com.thumbnailboard.inspire.plist, then:
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.thumbnailboard.inspire.plist
+     It starts with the session and again if it ever ends; when tools/v2-inspire.py changes it ends by itself, to start the new one.
+     No secret goes in this file: it reads them from TB_ENV. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.thumbnailboard.inspire</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>__REPO__/.local/lab/venv/bin/python</string>
+		<string>__REPO__/tools/v2-inspire.py</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+		<key>TB_ENV</key>
+		<string>__REPO__/.env.migration</string>
+		<key>TB_IMAGES</key>
+		<string>__REPO__/.local/asset-backup/images</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>StandardOutPath</key>
+	<string>__HOME__/Library/Logs/thumbnail-board-inspire.log</string>
+	<key>StandardErrorPath</key>
+	<string>__HOME__/Library/Logs/thumbnail-board-inspire.log</string>
+</dict>
+</plist>
