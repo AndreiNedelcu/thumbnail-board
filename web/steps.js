@@ -39,13 +39,14 @@ export class Steps {
     history.scrollRestoration = 'manual'; this.at = null;
     const kept = history.state?.step; this.n = history.state?.n || 0; this.s = kept ? { ...START, ...kept } : parse(location.hash); this.y = history.state?.y || 0;
     addEventListener('popstate', (e) => { clearTimeout(this.timer); this.at = null; this.s = e.state?.step ? { ...START, ...e.state.step } : parse(location.hash); this.n = e.state?.n || 0; draw(this.s, e.state?.y || 0); });
-    addEventListener('scroll', () => { clearTimeout(this.timer); this.timer = setTimeout(() => this.mark(), 400); }, { passive: true });
+    this.where = null; addEventListener('scroll', () => this.moved(), { passive: true });
     addEventListener('pagehide', () => this.mark());
     this.mark();
   }
   get url() { return location.pathname + location.search + address(this.s); }
-  /** `at`: where he is while the keyboard of the phone has the page somewhere else. */
-  mark() { try { history.replaceState({ step: this.s, n: this.n, y: Math.round(this.at ?? scrollY) }, '', this.url); } catch { /* Safari counts them */ } }
+  moved() { clearTimeout(this.timer); this.timer = setTimeout(() => this.mark(), 400); }
+  /** `at`: where he is while the keyboard of the phone has the page somewhere else. `where()`: where he is on what is open over the page, if anything is. */
+  mark() { try { history.replaceState({ step: this.s, n: this.n, y: Math.round(this.where?.() ?? this.at ?? scrollY) }, '', this.url); } catch { /* Safari counts them */ } }
   /** A step more. `same` changes the one he is on: a search is one step, not one for each letter. */
   go(next, same) {
     if (!same) { clearTimeout(this.timer); this.mark(); this.n++; if (this.at != null) this.at = 0; }

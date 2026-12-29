@@ -4,7 +4,7 @@ How it is used: [README.md](README.md). Inside the search: [pipeline/README.md](
 
 ## The parts
 
-The page (`index.html`, `web/`: plain ES modules, no build) asks one Supabase function, `board-v2`, over Postgres and the public bucket `thumbnails`. The Mac works out what the search needs and sends it: with the Mac off everything answers, but new thumbnails wait.
+The page (`index.html`, `web/`: plain ES modules, no build) draws from files in the public bucket `search`, behind the CDN, so that no visit waits for the database; for the rest it asks one Supabase function, `board-v2`, over Postgres and the public bucket `thumbnails`. The Mac works out what the search needs and sends it: with the Mac off everything answers, but new thumbnails wait.
 
 How a new thumbnail travels:
 1. **It arrives with its picture.** The extension sends the bytes he saw; from a link, the function takes the largest public thumbnail; the collector fills the inbox, and what he keeps goes to the board.
@@ -19,9 +19,12 @@ How a new thumbnail travels:
 | `tb2_variants` | other thumbnails of an A/B test, `<video id>.<8 of the hash>` | truth |
 | `tb2_reopened`, `tb2_marks` | what came back and how it was; the saved mark of deleted ones | truth |
 | `tb2_candidates`, `tb2_channels` | what the collector found and he decided: a refusal never comes back, and teaches the order | truth |
+| `tb2_ratings` | the stars | truth |
 | bucket, `<hash>.jpg` | the originals | truth |
 | bucket, `w640/`, `w320/` | light copies, noted in `tb2_images.light` | `v2-images.py upload` |
 | `tb2_records`, `_index`, `_tones`, `_similar`, `_ideas`, `_words` | record, search and similar | `run.py --all` |
+| bucket `search`: `now.bin` and the files it names; `tb2_files`, `tb2_publishing` | the list, what is like what and the search, as the page reads them | `POST /publish` and `run.py --all` |
+| `tb2_inspire`, `_videos`, `_mac` | ideas for a video from its script; the page does not show them yet | `tools/v2-inspire.py` |
 | `.local/pipeline/pipeline.db`, on the Mac | all it has worked out | the same, asking Haiku again for everything |
 
 - The view `tb2_board` is all that is on the board. Deleting only sets `deleted_at`.
@@ -38,8 +41,10 @@ How a new thumbnail travels:
 | `GET /board` | all, newest first: `id`, `v` video of a variant, `t` title, `c` channel, `n` views, `s` saved, `h` hash, `l` light copies, `k` colour |
 | `GET /search?q=&like=` | ids, best first; with `like=<id>`, also by how close to its design |
 | `GET /similar?id=` · `/item?id=` · `/suggest` | ids · everything about one · words for the search box |
+| `GET /filters` · `/palettes` · `/tags` | what can be picked and how many have it · the colours of each one · the tags put by hand |
+| `GET /now` · `POST /publish` | which files are in use, whether something changed, and the stars · writes them again |
 | `POST /capture` | `{ video, images?, restore? }` → `added`, `existed`, `refused: "deleted"` until `restore: true` |
-| `POST /save` · `/tags` · `/delete` | `{ id, saved }` · `{ id, tags }` · `{ ids }` |
+| `POST /save` · `/rate` · `/tags` · `/delete` | `{ id, saved }` · `{ id, stars }` · `{ id, tags }` · `{ ids }` |
 | `GET /deleted` (token) · `POST /restore` | the deleted ones · `{ ids }` |
 | `GET /inbox` (token) · `POST /inbox/decide` | best first · `{ keep, drop, seen }`; what is not named stays |
 | `POST /collect` | one round of the collector |
@@ -52,9 +57,12 @@ How a new thumbnail travels:
 | push to `main` | publishes the page | `.github/workflows/deploy.yml` |
 | every 5 minutes, Mac on | `pipeline/tick.sh` | launchd; `pipeline/com.thumbnailboard.pipeline.plist.template` says how |
 | every hour, minute 7 | `POST /collect` | `tools/v2-inbox-schedule.sql`, pg_cron |
+| every minute | the files of the board, if it has changed | `tools/v2-publish-schedule.sql`, pg_cron |
 | every minute | a second function, `board-api`, fills in the channel and title YouTube did not give | `supabase/schedule.sql`, pg_cron |
 
 Run the `.sql` with `npx supabase db query --linked -f FILE`, `schedule.sql` first: the other removes a collector it adds, `thumbnail-board-discovery`.
+
+Atlas, his canvas app, reads the board from `GET /api/data` of `board-api`: that route stays as it is.
 
 ## On a Mac, without Supabase
 

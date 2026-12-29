@@ -27,6 +27,7 @@ export class App {
   }
   get s() { return this.steps.s; }
   get phone() { return small.matches; }
+  get spot() { return scrollY; }
   $(selector) { return this.root.querySelector(selector); }
 
   // ---------- the start: what the last visit left, and what is new behind ----------
@@ -40,9 +41,9 @@ export class App {
     this.at = Date.now(); this.inboxNow();
     try {
       const empty = !board.all().length, at = this.s; let landed = null; // where the first ones left him, when they came ahead
-      const changed = await board.load(empty && (() => { const id = this.s.one || this.s.trail.at(-1); if (this.s.view !== 'inbox' && (!id || board.get1(id))) { this.show(Math.max(scrollY, this.steps.y)); landed = scrollY; } }));
-      const further = landed === null || (landed < this.steps.y && scrollY === landed); // the page was too short to leave him where he was
-      if (changed) empty && at === this.s && further && this.s.view !== 'inbox' ? this.show(Math.max(scrollY, this.steps.y)) : this.renew(); this.sharp();
+      const changed = await board.load(empty && (() => { const id = this.s.one || this.s.trail.at(-1); if (this.s.view !== 'inbox' && (!id || board.get1(id))) { this.show(Math.max(this.spot, this.steps.y)); landed = this.spot; } }));
+      const further = landed === null || (landed < this.steps.y && this.spot === landed); // the page was too short to leave him where he was
+      if (changed) empty && at === this.s && further && this.s.view !== 'inbox' ? this.show(Math.max(this.spot, this.steps.y)) : this.renew(); this.sharp();
     } catch { if (!board.all().length) this.root.classList.add('off'), this.none('No connection', 'Retry', () => { this.root.classList.remove('off'); this.loading(); this.refresh(true); }); else if (!board.whole) this.say('No connection', () => this.refresh(), 'Retry'); else if (first) this.say('No connection'); }
   }
   async inboxNow() { try { if (await inbox.load()) this.s.view !== 'inbox' ? this.count() : this.page.length ? this.arrived() : this.draw(); } catch { /* the next time */ } }

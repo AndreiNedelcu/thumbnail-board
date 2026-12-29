@@ -1,4 +1,4 @@
-// The API of v2 (V2.md): where it is, the owner's token, and the requests that wait while Undo is on the screen.
+// The API: where it is, the owner's token, and the requests that wait while Undo is on the screen.
 const HOST = globalThis.TB2?.host ?? ''; // index.html; tests/v2-web-server.mjs has the same addresses as Supabase
 export const API = `${HOST}/functions/v1/board-v2`;
 export const PICTURES = `${HOST}/storage/v1/object/public/thumbnails`;

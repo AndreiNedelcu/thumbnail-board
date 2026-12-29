@@ -1,5 +1,5 @@
-// What the three layouts on trial share: the search, its filters and the menu on top, the arrow to go back up, the stars, and
-// the pieces of the one he picks. Each layout (web/ui1.js, 2, 3) says what is at the top and how the one he picks opens.
+// The top of the page and what goes with it: the search, its filters and the menu, the arrow to go back up, the stars, and the pieces
+// of the one he picks. web/page.js puts them in their place.
 import { Wall } from './wall.js';
 import { Grid } from './grid.js';
 import { Filters } from './filters.js';
@@ -21,24 +21,21 @@ export class Top extends Wall {
     const item = (name, label, fn, ...more) => h('button.item', { 'aria-label': label, title: label, onclick: fn }, ico(name), h('span.word', {}, label), ...more);
     this.mix = item('shuffle', 'Shuffle', () => this.shuffle()); this.saved = item('save', 'Saved', () => this.go({ ...START, saved: !this.s.saved }));
     this.menu = h('nav.menu', {}, this.mix, this.saved, item('inbox', 'Inbox', () => this.openInbox(), this.n));
-    this.up = btn('up', 'Back to top', () => scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }), '.up'); this.away = btn('left', 'Back', () => this.back(), '.away');
-    this.sort = h('div.sorting.sortbar.glass'); this.root.classList.add('top'); this.root.dataset.ui = this.ui; this.crown = h('header.crown'); this.root.replaceChildren(this.crown, ...this.arrange(), this.wall, this.sort); this.pointing(); this.seat(); matchMedia('(max-width:760px)').addEventListener('change', () => { this.seat(); this.scrolled(); });
+    this.up = btn('up', 'Back to top', () => (this.picked ? this.pane : window).scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }), '.up'); this.away = btn('x', 'Close', () => this.leave(), '.away');
+    this.sort = h('div.sorting.sortbar.glass'); this.root.classList.add('top'); this.crown = h('header.crown'); this.root.replaceChildren(this.crown, ...this.arrange(), this.wall, this.sort); this.pointing(); this.seat(); matchMedia('(max-width:760px)').addEventListener('change', () => { this.seat(); this.scrolled(); });
     const view = window.visualViewport, high = () => this.root.style.setProperty('--high', `${view.height}px`); if (view) { high(); view.addEventListener('resize', high); }
     addEventListener('pointerdown', (e) => { if (this.asking && !this.seek.contains(e.target)) this.close(); });
     addEventListener('scroll', () => this.scrolled(), { passive: true }); this.lift = () => {};
   }
   /** On the phone the name has a line of its own, the filters another, and the arrow is where the thumb is. */
   seat() {
-    const phone = this.phone; this.root.append(this.up); if (phone) { this.crown.append(this.title1); if (this.ui === '1') this.bar.append(this.filters.el); this.filters.el.before(this.filters.tokens); } else { this.nook?.prepend(this.title1); this.seek.prepend(this.filters.tokens); if (this.ui === '1') this.bar.firstChild.append(this.filters.el); } this.crown.hidden = !phone || !this.nook;
+    const phone = this.phone; this.root.append(this.up); if (phone) { this.crown.append(this.title1); this.bar.append(this.filters.el); this.filters.el.before(this.filters.tokens); } else { this.nook?.prepend(this.title1); this.seek.prepend(this.filters.tokens); this.bar.firstChild.append(this.filters.el); } this.crown.hidden = !phone || !this.nook;
   }
-  /** How far the top has turned into the bar, from 0 to 1. Only the bar hears it: the wall is not drawn again for it. */
   scrolled() {
-    const p = this.picked && this.alone ? 1 : Math.max(0, Math.min(1, scrollY / Math.max(1, this.fold))), q = p.toFixed(3); if (q !== this.p) { this.p = q; this.bar.style.setProperty('--p', q); }
-    this.root.classList.toggle('over', scrollY > 2); this.root.classList.toggle('stuck', p === 1); this.root.classList.toggle('down', scrollY > (this.picked && this.alone ? 400 : this.dock + 60));
+    this.root.classList.toggle('over', scrollY > 2); this.root.classList.toggle('down', this.picked ? this.pane.scrollTop > 400 : scrollY > this.dock + 60);
   }
   /** Where the page has to be for the wall to begin right under the bar. */
   get dock() { return Math.max(0, this.wall.offsetTop - this.bar.offsetHeight); }
-  get fold() { return this.dock; }
   get rims() { return [68, 0]; }
   get apart() { const s = this.s; return !!(s.q || s.saved || s.seed); }
 
@@ -127,7 +124,8 @@ export class Top extends Wall {
     shot.addEventListener('pointerup', (e) => { const d = x0 === null ? 0 : e.clientX - x0; x0 = null; if (Math.abs(d) > 44) this.slide(d < 0 ? 1 : -1); });
   }
   neighbours(box, ids) {
-    box.replaceChildren(...ids.map((id) => { const e = this.tile(id, this.mates), img = e.querySelector('img[data-src]'); if (img) { img.loading = 'lazy'; begin(img); } return e; })); box.closest('.pick, .loupe')?.classList.toggle('alone', !ids.length);
+    this.nears?.disconnect(); const eye = this.nears = new IntersectionObserver((all) => { for (const { target, isIntersecting, boundingClientRect: r } of all) if (isIntersecting) { eye.unobserve(target); const img = target.querySelector('img[data-src]'); if (img) begin(img, r.top < innerHeight); } }, { root: this.pane, rootMargin: '150% 0px' });
+    box.replaceChildren(...ids.map((id) => this.tile(id, this.mates))); for (const e of box.children) eye.observe(e);
   }
   who(x) { return h('div.who', {}, h('h1', {}, x.t), h('p.by', {}, h('button', { onclick: () => this.find(x.c) }, x.c), x.n && h('span', {}, `${x.n} views`))); }
   youtube(id) { const x = this.get(id); return h('a.b.go.yt', { href: `https://www.youtube.com/watch?v=${x.v || id}`, target: '_blank', rel: 'noopener', html: `${ico('youtube').innerHTML}YouTube` }); }
