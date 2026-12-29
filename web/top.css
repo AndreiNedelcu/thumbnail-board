@@ -92,7 +92,7 @@
 
 .capsule{display:flex;align-items:center;gap:20px;height:64px;padding:0 12px 0 20px;border-radius:16px;box-shadow:none}.capsule .who{flex:1}.capsule .who h1{font-size:15px;line-height:20px;letter-spacing:-.015em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.capsule .by{margin-top:1px;color:#b4b4b8}.capsule .do .b:not(.go){padding:0 12px}.capsule .do .word{display:none}.capsule .do .b:not(.go){width:40px;padding:0}
 
-@media(max-width:1180px){.top .menu .word{display:none}.top .item{padding:0 10px}.main{grid-template-columns:auto minmax(0,1fr) auto}}
+@media(max-width:1340px){.top .menu .word{display:none}.top .item{padding:0 10px}.main{grid-template-columns:auto minmax(0,1fr) auto}}
 
 /* ---------- the phone ---------- */
 @media(max-width:760px){

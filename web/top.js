@@ -21,7 +21,7 @@ export class Top extends Wall {
     const item = (name, label, fn, ...more) => h('button.item', { 'aria-label': label, title: label, onclick: fn }, ico(name), h('span.word', {}, label), ...more);
     this.mix = item('shuffle', 'Shuffle', () => this.shuffle()); this.saved = item('save', 'Saved', () => this.go({ ...START, saved: !this.s.saved }));
     this.menu = h('nav.menu', {}, this.mix, this.saved, item('inbox', 'Inbox', () => this.openInbox(), this.n));
-    this.up = btn('up', 'Back to top', () => (this.picked ? this.pane : window).scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }), '.up'); this.away = btn('x', 'Close', () => this.leave(), '.away');
+    this.up = btn('up', 'Back to top', () => (this.picked ? this.pane : window).scrollTo({ top: 0, behavior: still.matches ? 'auto' : 'smooth' }), '.up'); this.away = btn('x', 'Close', () => (this.picked ? this.leave() : this.back()), '.away');
     this.sort = h('div.sorting.sortbar.glass'); this.root.classList.add('top'); this.crown = h('header.crown'); this.root.replaceChildren(this.crown, ...this.arrange(), this.wall, this.sort); this.pointing(); this.seat(); matchMedia('(max-width:760px)').addEventListener('change', () => { this.seat(); this.scrolled(); });
     const view = window.visualViewport, high = () => this.root.style.setProperty('--high', `${view.height}px`); if (view) { high(); view.addEventListener('resize', high); }
     addEventListener('pointerdown', (e) => { if (this.asking && !this.seek.contains(e.target)) this.close(); });

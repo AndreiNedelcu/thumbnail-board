@@ -1,7 +1,7 @@
 // Each step has its own address, so Back, Forward, a reload and a link kept somewhere all work.
-//   #/<id>  #/<id>/large  #/<id>?words  #/search/<words>  #/saved  #/inbox
+//   #/<id>  #/<id>/large  #/<id>?words  #/search/<words>  #/saved  #/inbox  #/inspire  #/inspire/<asked>  #/inspire/<asked>/<which idea>
 const ID = /^[\w-]{11}(\.[0-9a-f]{8})?$/;
-export const START = { view: 'board', q: '', trail: [], one: null, saved: false, seed: 0, deep: 0, f: null }; // deep: how many steps ago he opened the first of the trail
+export const START = { view: 'board', q: '', trail: [], one: null, saved: false, seed: 0, deep: 0, f: null, ask: null, idea: null }; // deep: how many steps ago he opened the first of the trail
 
 // The filters, `f`: { colour, stars, tags: [], … }. One that takes away begins with “-”.
 export const KINDS = ['tags', 'people', 'text', 'layout', 'style', 'channels'];
@@ -14,19 +14,21 @@ export function filters(from) {
   for (const kind of KINDS) { const l = [...new Set([...p.getAll(kind), ...p.getAll(`not_${kind}`).map((k) => `-${k}`)])].filter(Boolean); if (l.length) f[kind] = l; } return Object.keys(f).length ? f : null;
 }
 
-export function address({ view, q, trail, one, saved, f }) {
+export function address({ view, q, trail, one, saved, f, ask, idea }) {
   const w = encodeURIComponent, id = trail.at(-1), more = q ? `?${w(q)}` : '';
   if (view === 'inbox') return '#/inbox';
   if (one) return `#/${one}/large`;
   if (id) return `#/${id}${more}`;
+  if (view === 'inspire' || ask) return `#/inspire${ask ? `/${w(ask)}` : ''}${idea !== null ? `/${idea + 1}` : ''}`;
   if (f) { const p = params(f); if (saved) p.append('saved', 1); return `#/search/${w(q)}?${p}`; }
   if (saved) return `#/saved${more}`;
   return q ? `#/search/${w(q)}` : '';
 }
 export function parse(hash) {
   const words = (s) => { try { return decodeURIComponent(s || ''); } catch { return ''; } };
-  const [way, more] = hash.replace(/^#\/?/, '').split('?'), [first, second] = way.split('/'), old = first.match(/^v=([\w-]{11})$/)?.[1];
+  const [way, more] = hash.replace(/^#\/?/, '').split('?'), [first, second, third] = way.split('/'), old = first.match(/^v=([\w-]{11})$/)?.[1];
   if (first === 'inbox') return { ...START, view: 'inbox' };
+  if (first === 'inspire') return { ...START, view: third > 0 ? 'board' : 'inspire', ask: words(second) || null, idea: third > 0 ? third - 1 : null };
   if (first === 'saved') return { ...START, saved: true, q: words(more) };
   if (first === 'search') { const p = new URLSearchParams(more || ''); return { ...START, q: words(second), f: filters(p), saved: p.has('saved') }; }
   if (old || ID.test(first)) return { ...START, trail: [old || first], q: words(more), one: second === 'large' ? first : null };

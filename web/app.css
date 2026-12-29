@@ -28,7 +28,7 @@ h1,h2,p,dl,dd,dt{margin:0;font:inherit}img{display:block;overflow:hidden;color:t
 /* a thumbnail */
 .t{position:relative;display:block;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:6px;background:var(--fill-1)}
 .t>img{width:100%;height:100%;object-fit:cover;transition:opacity var(--quick)}img.wait{opacity:0}
-.t .open{position:absolute;inset:0;border-radius:inherit;z-index:1}.t .open:focus-visible{outline-offset:-4px;box-shadow:inset 0 0 0 2px var(--accent),inset 0 0 0 4px var(--bg)}
+.t .open{position:absolute;inset:0;border-radius:inherit;z-index:1}.grab{position:absolute;z-index:1;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;opacity:0}.t .open:focus-visible{outline-offset:-4px;box-shadow:inset 0 0 0 2px var(--accent),inset 0 0 0 4px var(--bg)}
 .t .open::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07)}
 .t .keep{position:absolute;z-index:2;top:8px;right:8px;border-radius:8px;background:var(--play);color:var(--text);opacity:0}.t .keep:hover{background:var(--bg)}.t .keep:focus-visible,.t .keep.on,.t .keep.back{opacity:1}
 @media(hover:hover){.t:hover>.open::after{box-shadow:inset 0 0 0 2px rgba(255,255,255,.9)}.t:hover .keep{opacity:1}}

@@ -5,7 +5,7 @@ import * as inbox from './inbox.js';
 import { hold, owner, token, setToken } from './api.js';
 import { Steps, START } from './steps.js';
 import { h, ico, btn, colour, COLOURS, tagName, slug, facts, sideways } from './parts.js';
-import { picture, begin, large, png, sharpen, rest, look, carry } from './pictures.js';
+import { picture, begin, large, png, sharpen, rest, look, carry, ahead } from './pictures.js';
 
 const UNDO = 5000, SCREENFUL = 60;
 const still = matchMedia('(prefers-reduced-motion:reduce)'), small = matchMedia('(max-width:760px)');
@@ -19,7 +19,7 @@ export class App {
     addEventListener('resize', () => { if (innerWidth !== this.width) { this.width = innerWidth; this.resized(); } }); this.width = innerWidth;
     small.addEventListener('change', () => { this.pool.clear(); this.draw(); });
     root.addEventListener('click', (e) => this.pressed(e));
-    root.addEventListener('dragstart', (e) => { const box = e.target.closest?.('[data-id],[data-pic]'), x = box && this.get(box.dataset.id || box.dataset.pic); if (x) carry(e.dataTransfer, x, slug(x.t || '') || x.id); });
+    root.addEventListener('dragstart', (e) => { const box = e.target.closest?.('[data-id],[data-pic]'), x = box && this.get(box.dataset.id || box.dataset.pic); if (x) carry(e.dataTransfer, x, slug(x.t || '') || x.id, e.target); });
     addEventListener('scroll', rest, { passive: true });
     for (const kind of ['pointerover', 'focusin', 'pointerdown']) root.addEventListener(kind, (e) => this.guess(e), { passive: true });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (Date.now() - this.at > 20000) this.refresh(); } else if (this.s.view === 'inbox') inbox.leave(); });
@@ -97,8 +97,8 @@ export class App {
   pressed(e) { const b = e.target.closest?.('.t[data-id] > .open'); if (b) { this.from = b.getBoundingClientRect(); this.pick(b.parentElement.dataset.id, b); } }
   /** He is about to open one: its answers are on their way before the click. */
   guess(e) {
-    clearTimeout(this.soon); const id = e.target.closest?.('.t[data-id] > .open')?.parentElement.dataset.id; if (!id || (e.type === 'pointerover' && e.pointerType !== 'mouse')) return;
-    const ask = () => { look(this.get(id)); if (board.get1(id)) board.ahead(id); }; if (e.type === 'pointerdown') ask(); else this.soon = setTimeout(ask, 90);
+    clearTimeout(this.soon); const open = e.target.closest?.('.t > .open'), { id, pic } = open?.parentElement.dataset || {}; if (pic && e.type !== 'focusin') ahead(this.get(pic), open); if (!id || (e.type === 'pointerover' && e.pointerType !== 'mouse')) return;
+    const ask = () => { look(this.get(id)); ahead(this.get(id), open); if (board.get1(id)) board.ahead(id); }; if (e.type === 'pointerdown') ask(); else this.soon = setTimeout(ask, 90);
   }
   /** On the phone, the sharp copies of what he has in front, once everything has arrived. */
   sharp() {

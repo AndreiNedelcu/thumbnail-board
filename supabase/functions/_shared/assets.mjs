@@ -29,11 +29,13 @@ export function jpegDimensions(bytes) {
 
 export async function archiveThumbnail(id, store, fetcher=fetch) {
   if (!VALID_ID.test(id)) throw new Error('Invalid video id');
-  for (const quality of ['maxresdefault','hqdefault','mqdefault']) {
-    let response;
-    try { response=await fetcher(`https://img.youtube.com/vi/${id}/${quality}.jpg`,{signal:AbortSignal.timeout(10000)}); }
-    catch { continue; }
-    if (!response.ok || !response.headers.get('content-type')?.startsWith('image/jpeg')) continue;
+  // A smaller one only when YouTube says it does not have the larger (404). When it does not answer, this fails and is tried again later:
+  // taking the small one then would leave it small for ever.
+  for (const quality of ['maxresdefault','hq720','sddefault','hqdefault','mqdefault']) {
+    const response=await fetcher(`https://img.youtube.com/vi/${id}/${quality}.jpg`,{signal:AbortSignal.timeout(10000)});
+    if (response.status===404) continue;
+    if (!response.ok) throw new Error(`YouTube did not give the picture (${response.status})`);
+    if (!response.headers.get('content-type')?.startsWith('image/jpeg')) continue;
     if (Number(response.headers.get('content-length'))>5242880) continue;
     const bytes=new Uint8Array(await response.arrayBuffer());
     if (bytes.length>5242880) continue;
