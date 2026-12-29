@@ -25,15 +25,24 @@ export class Top extends Wall {
     this.sort = h('div.sorting.sortbar.glass'); this.root.classList.add('top'); this.crown = h('header.crown'); this.root.replaceChildren(this.crown, ...this.arrange(), this.wall, this.sort); this.pointing(); this.seat(); matchMedia('(max-width:760px)').addEventListener('change', () => { this.seat(); this.scrolled(); });
     const view = window.visualViewport, high = () => this.root.style.setProperty('--high', `${view.height}px`); if (view) { high(); view.addEventListener('resize', high); }
     addEventListener('pointerdown', (e) => { if (this.asking && !this.seek.contains(e.target)) this.close(); });
-    addEventListener('scroll', () => this.scrolled(), { passive: true }); this.lift = () => {};
+    addEventListener('scroll', () => this.scrolled(), { passive: true }); this.lift = () => {}; for (const kind of ['focusin', 'input']) this.bar.addEventListener(kind, () => this.unshy());
   }
   /** On the phone the name has a line of its own, the filters another, and the arrow is where the thumb is. */
   seat() {
     const phone = this.phone; this.root.append(this.up); if (phone) { this.crown.append(this.title1); this.bar.append(this.filters.el); this.filters.el.before(this.filters.tokens); } else { this.nook?.prepend(this.title1); this.seek.prepend(this.filters.tokens); this.bar.firstChild.append(this.filters.el); } this.crown.hidden = !phone || !this.nook;
   }
   scrolled() {
-    this.root.classList.toggle('over', scrollY > 2); this.root.classList.toggle('down', this.picked ? this.pane.scrollTop > 400 : scrollY > this.dock + 60);
+    this.shy(); this.root.classList.toggle('over', scrollY > 2); this.root.classList.toggle('down', this.picked ? this.pane.scrollTop > 400 : scrollY > this.dock + 60);
   }
+  /** Going down, the search and the menu go away; a little up, and they are back. Never while he is choosing in them. */
+  shy() {
+    const y = this.spot, on = this.picked, busy = !this.more.hidden || this.filters.name; let hid = this.root.classList.contains('shy');
+    if (busy || y < 120 || on !== this.shyOf || Math.abs(y - this.shyAt) > innerHeight * 1.5) { hid = hid && !busy && y >= 120 && on === this.shyOf; this.turnAt = y; } // he has not scrolled there: it was a jump
+    else if (hid) { this.turnAt = Math.max(this.turnAt, y); if (y < this.turnAt - 12) { hid = false; this.turnAt = y; } }
+    else { this.turnAt = Math.min(this.turnAt, y); if (y > this.turnAt + 32) { hid = true; this.turnAt = y; } }
+    this.shyOf = on; this.shyAt = y; this.root.classList.toggle('shy', hid);
+  }
+  unshy() { this.root.classList.remove('shy'); this.turnAt = this.spot; }
   /** Where the page has to be for the wall to begin right under the bar. */
   get dock() { return Math.max(0, this.wall.offsetTop - this.bar.offsetHeight); }
   get rims() { return [68, 0]; }
