@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Replace __REPO__ and __HOME__, save as ~/Library/LaunchAgents/com.thumbnailboard.pipeline.plist, then:
+       launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.thumbnailboard.pipeline.plist
+     No secret goes in this file: tick.sh reads them from TB_ENV. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.thumbnailboard.pipeline</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/bash</string>
+		<string>__REPO__/pipeline/tick.sh</string>
+	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+		<key>TB_ENV</key>
+		<string>__REPO__/.env.migration</string>
+		<key>TB_PYTHON</key>
+		<string>__REPO__/.local/lab/venv/bin/python</string>
+		<key>TB_IMAGES</key>
+		<string>__REPO__/.local/asset-backup/images</string>
+	</dict>
+	<key>StartInterval</key>
+	<integer>300</integer>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>StandardErrorPath</key>
+	<string>/tmp/thumbnail-board-pipeline.err</string>
+</dict>
+</plist>
