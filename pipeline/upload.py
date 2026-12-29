@@ -9,6 +9,8 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from pack import publish
+
 KEY = {"tb2_records": "id", "tb2_similar": "item_id", "tb2_ideas": "idea", "tb2_words": "word"}
 SIZE = {"tb2_records": 40, "tb2_similar": 200, "tb2_ideas": 500, "tb2_words": 1000}
 
@@ -19,12 +21,14 @@ class Server:
         except KeyError as e: raise SystemExit(f"{e.args[0]} is not in the environment")
 
     def call(self, path, body=None, method=None, prefer="return=minimal", tries=4):
+        text = self.ask(self.url + path, None if body is None else json.dumps(body, ensure_ascii=False).encode(), method or ("GET" if body is None else "POST"), {"Content-Type": "application/json", "Prefer": prefer}, tries)
+        return json.loads(text) if text else None
+
+    def ask(self, url, body, method, headers, tries=4):
+        path = url.split("/v1/")[-1]
         for n in range(tries):
             try:
-                r = Request(self.url + path, None if body is None else json.dumps(body, ensure_ascii=False).encode(), method=method or ("GET" if body is None else "POST"),
-                            headers={"apikey": self.key, "Authorization": f"Bearer {self.key}", "Content-Type": "application/json", "Prefer": prefer})
-                with urlopen(r, timeout=60) as f: text = f.read()
-                return json.loads(text) if text else None
+                with urlopen(Request(url, body, method=method, headers={"apikey": self.key, "Authorization": f"Bearer {self.key}", **headers}), timeout=60) as f: return f.read()
             except HTTPError as e:
                 if e.code < 500 and e.code != 429 or n == tries - 1: raise RuntimeError(f"{path.split('?')[0]}: {e.code} {e.read()[:300].decode(errors='replace')}")
             except (URLError, TimeoutError):
@@ -32,6 +36,12 @@ class Server:
             time.sleep(2 ** n)
 
     def rpc(self, name, **args): return self.call(f"rpc/{name}", args)
+
+    # The files of a bucket (pack.py).
+    def file(self, bucket, name, data, type, cache): self.ask(self.url.replace("/rest/", "/storage/") + f"object/{bucket}/{name}", data, "POST", {"Content-Type": type, "Cache-Control": cache, "x-upsert": "true"})
+    def erase(self, bucket, name): self.ask(self.url.replace("/rest/", "/storage/") + f"object/{bucket}/{name}", None, "DELETE", {})
+    def public(self, bucket, name):
+        with urlopen(Request(self.url.replace("/rest/", "/storage/") + f"object/public/{bucket}/{name}", headers={"User-Agent": "thumbnail-board"}), timeout=60) as f: return f.read()
 
     def board(self):
         """Everything on the board, a page at a time (PostgREST gives 1,000 rows at most)."""
@@ -75,6 +85,14 @@ def send(store, tables, server=None, log=print):
     return total
 
 
+def update(store, tables, server=None, log=print):
+    """The database first, and then the files with the same that the page searches in by itself."""
+    if server: store.begun()
+    n = send(store, tables, server, log) + publish(store, server, tables["tb2_records"], tables["tb2_ideas"], tables["tb2_words"], tables["tb2_similar"], log)
+    if server: store.finished(True)
+    return n
+
+
 def tables(store, load, log=print):
     import index, similar
     seen = store.ready(record=False); X = similar.signals(store, seen)
@@ -86,6 +104,7 @@ def tables(store, load, log=print):
 
 def main():
     a = argparse.ArgumentParser(); a.add_argument("--dry-run", action="store_true"); a.add_argument("--out", type=Path); a = a.parse_args()
+    from pack import pack
     from store import Store
     from vectors import Siglip2
     s = Store(); server = None if a.dry_run else Server(); t = tables(s, Siglip2)
@@ -93,7 +112,9 @@ def main():
         a.out.mkdir(parents=True, exist_ok=True)
         for name, rows in {**t, "items": s.items()}.items():
             with open(a.out / f"{name}.jsonl", "w") as f: f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
-    n = send(s, t, server); print("would send" if a.dry_run else "sent", n, "rows")
+        files, now = pack(s, t["tb2_records"], t["tb2_ideas"], t["tb2_words"], t["tb2_similar"])
+        for name, data in {**files, "now.json": json.dumps(now).encode()}.items(): (a.out / name).write_bytes(data)
+    n = update(s, t, server); print("would send" if a.dry_run else "sent", n, "rows")
 
 
 if __name__ == "__main__": main()

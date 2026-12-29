@@ -1,11 +1,11 @@
 """python -m unittest pipeline/test_pipeline.py (from the repository, with pipeline/requirements.txt installed). No model, no network."""
-import json, sys, tempfile, unittest
+import gzip, json, sys, tempfile, unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE))
 import numpy as np
 
-import filters, lexicon, similar, upload, words
+import example, filters, lexicon, pack, similar, upload, words
 from store import Store
 
 CASES = json.load(open(HERE / "cases.json"))
@@ -102,7 +102,52 @@ class Upload(unittest.TestCase):
             self.assertEqual(upload.send(s, {"tb2_words": rows}, None, quiet), 3)
             self.assertEqual(upload.send(s, {"tb2_words": rows}, Fake(), quiet), 3)
             self.assertEqual(upload.send(s, {"tb2_words": rows}, Fake(), quiet), 0)
+            self.assertTrue(s.finished()); s.begun()
+            self.assertFalse(Store(f).finished(), "a cut is seen by the next run"); s.finished(True); self.assertTrue(s.finished())
             rows[0]["idea"] = "z"; g = Fake(); self.assertEqual(upload.send(s, {"tb2_words": rows[:2]}, g, quiet), 2); self.assertEqual(g.got, [("tb2_words", 1), ("tb2_words", ["c"])])
+
+
+class Pack(unittest.TestCase):
+    """What the page searches in. That it says what the database says is tried in tests/v2-search-page.test.mjs, over pipeline/example.py."""
+    def test_the_files_change_only_when_something_does(self):
+        with tempfile.TemporaryDirectory() as f:
+            s = Store(f); _, records, ideas, known, lists = example.rows(s); files, now = pack.pack(s, records, ideas, known, lists); self.assertEqual(set(files), set(now.values()))
+            self.assertEqual(pack.pack(s, records, ideas, known, lists)[1], now)
+            more = [*records, {**records[0], "id": "another0001", "hash": "f" * 64, "look": records[1]["look"]}]; again = pack.pack(s, more, ideas, known, lists)[1]
+            self.assertEqual(again["looks"], now["looks"], "one more goes in the small file"); self.assertNotEqual(again["index"], now["index"])
+            limit, pack.EXTRA = pack.EXTRA, 0
+            try: self.assertNotEqual(pack.pack(s, more, ideas, known, lists)[1]["looks"], now["looks"], "and when there are many, in the other")
+            finally: pack.EXTRA = limit
+
+    def test_a_look_is_the_same_number_in_the_database(self):
+        with tempfile.TemporaryDirectory() as f:
+            s = Store(f); _, records, ideas, *_ = example.rows(s); grid = pack.Grid(s)
+            for kind, rows in (("pictures", records), ("ideas", ideas)):
+                said = np.array([json.loads(r["look"]) for r in rows]); self.assertTrue((np.float16(said) == grid.levels(kind, rows) * grid.steps[kind]).all())
+
+    def test_first_the_files_and_then_the_word_that_they_are_there(self):
+        class Fake:
+            def __init__(s): s.kept, s.did = {}, []
+            def file(s, bucket, name, data, type, cache): s.kept[name] = data; s.did.append((name, cache))
+            def public(s, bucket, name): return s.kept[name]
+            def erase(s, bucket, name): del s.kept[name]
+            def rpc(s, name, files): assert name == "tb2_files_set" and all(f in s.kept for f in files.values()); s.did.append((name, files))
+        with tempfile.TemporaryDirectory() as f:
+            s, server, quiet = Store(f), Fake(), lambda *a: None; _, records, ideas, known, lists = example.rows(s); send = lambda some: pack.publish(s, server, some, ideas, known, lists, quiet)
+            self.assertEqual(send(records), 3); self.assertEqual([c for _, c in server.did[:-1]], [pack.YEAR] * 3); self.assertEqual(server.did[-1][0], "tb2_files_set", "it is said when they are there"); self.assertEqual(send(records), 0); self.assertEqual(len(server.did), 4)
+            for n in range(8): records[n]["palette"] = records[n + 9]["palette"]; self.assertEqual(send(records), 1)
+            now = server.did[-1][1]; self.assertIn(now["index"], server.kept); self.assertIn(now["looks"], server.kept); self.assertEqual(len(server.kept), 9, "the three in use and six of the ones before")
+
+    def test_what_a_visit_draws_first_is_asked_for_once_a_day(self):
+        class Fake:
+            now, asked = {"board": "b.bin", "index": "i.bin", "items": [{"id": "a", "h": "1", "l": 1}, {"id": "b", "h": "2"}], "words": [{"w": "x", "h": "3", "l": 1}]}, []
+            def public(s, bucket, name):
+                s.asked.append(name)
+                if name == "i.bin": raise OSError()
+                return gzip.compress(json.dumps(s.now).encode())
+        with tempfile.TemporaryDirectory() as f:
+            s, server = Store(f), Fake(); self.assertEqual(pack.near(s, server), 4); self.assertEqual(server.asked, ["now.bin", "b.bin", "i.bin", "w320/1.webp", "w320/3.webp", "w640/1.webp"])
+            server.asked.clear(); self.assertEqual(pack.near(s, server), 0); self.assertEqual(server.asked, ["now.bin", "i.bin"], "and again what did not come")
 
 
 class Kept(unittest.TestCase):

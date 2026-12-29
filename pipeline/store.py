@@ -78,6 +78,26 @@ class Store:
         with self.db: self.db.execute("insert into kept values(?,?)", (name, b.getvalue()))
         return value
 
+    def looks(self, value=None):
+        """What is in the file `looks` of the search (pack.py): which pictures and ideas, in order, and the file itself."""
+        if value:
+            with self.db: self.db.execute("insert or replace into kept values('looks',?)", (json.dumps({k: value[k] for k in ("pictures", "ideas")} | {"name": value["file"][0]}).encode() + b"\n" + value["file"][1],))
+            return value
+        row = self.rows("select value from kept where name='looks'")
+        if row: head, data = row[0][0].split(b"\n", 1); head = json.loads(head); return {**head, "file": (head["name"], data)}
+
+    def sent(self, tab, key, digest):
+        with self.db: self.db.execute("insert or replace into sent values(?,?,?)", (tab, key, digest))
+
+    def begun(self): self.sent("run", "unfinished", "")
+    def finished(self, now=False):
+        """Whether the last sending got to its end; `now`, that this one has."""
+        if now: self.unsent("run", "unfinished")
+        return not self.rows("select 1 from sent where tab='run'")
+
+    def unsent(self, tab, key):
+        with self.db: self.db.execute("delete from sent where tab=? and key=?", (tab, key))
+
     def matrix(self, model, hashes):
         import numpy as np
         blob = dict(self.rows(f"select hash,{model} from images where {model} is not null"))

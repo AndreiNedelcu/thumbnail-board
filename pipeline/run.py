@@ -10,8 +10,9 @@ import argparse, fcntl, os, sys, tempfile, time
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from pack import near
 from store import MODELS, Store
-from upload import Server, send, tables
+from upload import Server, tables, update
 
 IMAGES = Path(os.environ["TB_IMAGES"]) if os.environ.get("TB_IMAGES") else None     # a folder that already has <hash>.jpg
 
@@ -48,9 +49,10 @@ def main():
     lock = open(store.folder / "run.lock", "w")
     try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError: return                                  # the previous run is still working
+    near(store, server)
     if not a.all:
         waiting = store.waiting()                                   # what failed a moment ago waits for its turn
-        if not [t for t in server.rpc("tb2_todo") if t["hash"] not in waiting]: return
+        if store.finished() and not [t for t in server.rpc("tb2_todo") if t["hash"] not in waiting]: return
 
     store.set_items(server.board())
     siglip = []                                                     # loaded once, and only if something needs it
@@ -65,7 +67,7 @@ def main():
                 step(store, m, server, folder, lambda jobs: vectors.run(load() if m == "siglip2" else vectors.LOAD[m](), jobs))
         if not a.no_records and store.missing("record"): import fichas; step(store, "record", server, folder, fichas.run)
     words(store)
-    n = send(store, tables(store, load, log), server, log)
+    n = update(store, tables(store, load, log), server, log)
     log("sent", n, "rows;", len(store.items()) - len(store.ready()), "thumbnails still waiting")
 
 
