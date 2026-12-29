@@ -89,7 +89,7 @@ First understand the video: its promise, its tension, the moments that would mak
 For each idea choose the thumbnails of the library whose VISUAL SOLUTION would serve it, though their topic is another: the same metaphor, the same situation, the same way of putting two things face to face. Say to yourself what he would steal from each one. Do not choose by topic: a thumbnail about programming is useless if its picture solves nothing. Best first. If few truly serve, give few. An idea that the library can hardly illustrate, however good, leaves its place to another one.
 
 Never say which idea or thumbnail is the best, nor speak of the idea as an idea ("the obvious one", "this works because"): only what is seen and what it says of the video.
-Write video, name and why in the Spanish of Spain, plain and short."""
+Write video, name and why always in English, plain and short, also when the video is in Spanish or any other language."""
 
 EYES = """You are the eye of a YouTube thumbnail designer. He has an idea for the picture of his next video and somebody has brought him, from his library, numbered thumbnails that could serve as reference. They were chosen by their description; you are the first to see them. Look at each one and put it in its place:
 - solves: seen at a glance, the picture itself does what the idea asks (the metaphor, the situation, the way of putting things face to face) and he could take that solution for his. The topic, the words and the style do not matter.
@@ -104,8 +104,8 @@ def numbers(d=""): return {"type": "array", "items": {"type": "integer"}, "descr
 
 
 # think and deep share the schema and the library, word by word, so that the second one reads the library from the cache.
-IDEAS = obj(video=text("the video in one sentence, in Spanish"), ideas={"type": "array", "minItems": 1, "maxItems": 8, "items": obj(
-    name=text("the picture in 2 to 6 words, in Spanish"), why=text("what is seen and how it tells this video, one short sentence in Spanish"),
+IDEAS = obj(video=text("the video in one sentence, in English"), ideas={"type": "array", "minItems": 1, "maxItems": 8, "items": obj(
+    name=text("the picture in 2 to 6 words, in English"), why=text("what is seen and how it tells this video, one short sentence in English"),
     look=text("in English, for whoever has to find more: what a picture must show or do to serve this idea, 10 to 25 words, without the topic of the video"),
     picks={**numbers(), "maxItems": MOST})})
 PLACES = obj(solves=numbers("their numbers, best first"), helps=numbers("their numbers, best first"))
