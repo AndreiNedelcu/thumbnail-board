@@ -67,6 +67,11 @@ test('archiver rejects tiny placeholders and saves valid fallback bytes',async()
   const patch=await archiveThumbnail(id(9),{uploadImage:async(bytes,hash)=>{uploads++;assert.equal(hash.length,64);return 'https://archive.test/'+hash+'.jpg';}},async()=>new Response(jpeg(++attempts===1?120:480,360),{headers:{'Content-Type':'image/jpeg'}}));
   assert.equal(attempts,2);assert.equal(uploads,1);assert.equal(patch.imageWidth,480);
 });
+test('a picture YouTube does not answer for is tried again, never kept small',async()=>{
+  const store={uploadImage:async()=>assert.fail('kept the small one')};
+  await assert.rejects(archiveThumbnail(id(9),store,async()=>{throw new Error('no line');}));
+  await assert.rejects(archiveThumbnail(id(9),store,async()=>new Response('',{status:503})),/503/);
+});
 test('visual review keeps suggestions separate from approved tags and checks score bounds',async()=>{
   await store.save([{id:id(10),title:'Visual review',tags:[]}],'add','inbox');
   assert.equal((await post('/api/inbox/visual-review',{id:id(10),visualQuality:5,visualConfidence:.9})).status,400);

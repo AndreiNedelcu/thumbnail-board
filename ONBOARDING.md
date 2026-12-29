@@ -24,7 +24,7 @@ How a new thumbnail travels:
 | bucket, `w640/`, `w320/` | light copies, noted in `tb2_images.light` | `v2-images.py upload` |
 | `tb2_records`, `_index`, `_tones`, `_similar`, `_ideas`, `_words` | record, search and similar | `run.py --all` |
 | bucket `search`: `now.bin` and the files it names; `tb2_files`, `tb2_publishing` | the list, what is like what and the search, as the page reads them | `POST /publish` and `run.py --all` |
-| `tb2_inspire`, `_videos`, `_mac` | ideas for a video from its script; the page does not show them yet | `tools/v2-inspire.py` |
+| `tb2_inspire`, `_videos`, `_mac` | ideas for a video from its script, in Ideas | `tools/v2-inspire.py` |
 | `.local/pipeline/pipeline.db`, on the Mac | all it has worked out | the same, asking Haiku again for everything |
 
 - The view `tb2_board` is all that is on the board. Deleting only sets `deleted_at`.
@@ -47,6 +47,8 @@ How a new thumbnail travels:
 | `POST /save` · `/rate` · `/tags` · `/delete` | `{ id, saved }` · `{ id, stars }` · `{ id, tags }` · `{ ids }` |
 | `GET /deleted` (token) · `POST /restore` | the deleted ones · `{ ids }` |
 | `GET /inbox` (token) · `POST /inbox/decide` | best first · `{ keep, drop, seen }`; what is not named stays |
+| `GET /inspire` (token) · `POST /inspire` | his videos and what he asked for, or with `?id=` the ideas of one · `{ text, title }`, `{ video }` or `{ again }` |
+| `POST /inspire/forget` | `{ id }` |
 | `POST /collect` | one round of the collector |
 | `GET /captured?video=` · `/light` · `/inbox/rank` | for the extension · for the Mac, GET (token) and POST |
 
@@ -56,6 +58,7 @@ How a new thumbnail travels:
 | --- | --- | --- |
 | push to `main` | publishes the page | `.github/workflows/deploy.yml` |
 | every 5 minutes, Mac on | `pipeline/tick.sh` | launchd; `pipeline/com.thumbnailboard.pipeline.plist.template` says how |
+| always, Mac on | `tools/v2-inspire.py`, waiting for a script | launchd; `tools/com.thumbnailboard.inspire.plist.template` says how |
 | every hour, minute 7 | `POST /collect` | `tools/v2-inbox-schedule.sql`, pg_cron |
 | every minute | the files of the board, if it has changed | `tools/v2-publish-schedule.sql`, pg_cron |
 | every minute | a second function, `board-api`, fills in the channel and title YouTube did not give | `supabase/schedule.sql`, pg_cron |

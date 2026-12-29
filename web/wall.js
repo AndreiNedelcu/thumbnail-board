@@ -35,7 +35,7 @@ export class Wall extends App {
     this.cell = this.wall.clientWidth / n || innerWidth / n; this.root.style.setProperty('--n', n);
     this.wall.hidden = sorting; this.wall.inert = !!s.one; this.$('.sheet')?.remove(); this.$('.one')?.remove(); if (sorting) this.sheet(); else this.page = [];
     if (!sorting) {
-      const key = JSON.stringify([s.q.trim(), top, s.saved, s.seed, n, board.edition, s.f]), ids = this.list();
+      const key = JSON.stringify([s.q.trim(), top, s.saved, s.seed, n, board.edition, s.f, s.ask, s.idea]), ids = this.list();
       if (key === this.showing) { if (y !== undefined && Math.abs(y - scrollY) > 1) { scrollTo(0, y); this.grid.now(); } }
       else if (Array.isArray(ids)) { this.showing = key; this.fill(ids, y); }
       else {

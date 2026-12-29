@@ -44,7 +44,7 @@ The answer brings `msg`, the text to show.
 | `supabase/functions/board-v2/` | the API |
 | `supabase/migrations/` | the database |
 | `pipeline/` | what the Mac works out for the search and the similar ones |
-| `tools/v2-*` | the light copies of the pictures, the order of the inbox, the ideas for a video (its screen is still to be made) and the schedules |
+| `tools/v2-*` | the light copies of the pictures, the order of the inbox, the ideas for a video and the schedules |
 | `tests/` | the tests, and the site on this Mac without Supabase |
 
 To maintain it: [ONBOARDING.md](ONBOARDING.md).
