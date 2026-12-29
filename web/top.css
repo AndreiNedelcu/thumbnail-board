@@ -80,7 +80,8 @@
 /* What is on top has nothing behind it: at the start it is as it is, and once the wall goes under it each piece is on glass of its own. */
 @media(min-width:761px){
 .top .dock{pointer-events:none}.top .main{grid-template-rows:68px auto;row-gap:0;height:auto}.top .main>*{pointer-events:auto}.top .main .left{pointer-events:none}
-.top .menu{justify-self:end;height:44px;padding:4px;border-radius:14px;transition:background var(--quick)}
+.top .menu{justify-self:end;height:44px;padding:4px;border-radius:14px}
+.top :is(.seek,.menu,.frow){transition:background var(--quick),box-shadow var(--quick),transform .3s var(--out)}.top.shy :is(.seek,.menu,.frow){transform:translateY(calc(-24px - var(--dock,68px)));pointer-events:none}
 .top:is(.over,.opened) :is(.seek,.menu,.frow){background:var(--float);backdrop-filter:var(--float-blur);-webkit-backdrop-filter:var(--float-blur);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 8px 28px rgba(0,0,0,.3)}
 .top:is(.over,.opened) .seek:hover{background:rgba(38,38,41,.96)}.top:is(.over,.opened) .seek:focus-within{background:rgba(44,44,47,.97);box-shadow:inset 0 0 0 1px rgba(255,255,255,.28),0 8px 28px rgba(0,0,0,.3)}
 .top.over .left .name{opacity:0;transform:translateY(-8px)}
